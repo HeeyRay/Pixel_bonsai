@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pixel Bonsai tree lab</title>
+<meta name="claude:search" content="A testbed for a pixel-art bonsai growth model. Grow a tree on a 64 by 64 grid cycle by cycle, tap branches to prune them, tune growth rules with sliders and presets, and generate batches of seeded trees with automatic checks. Looks like a cozy pixel game window on cream paper with a terracotta pot.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ede0c4,#1d1512);--card:light-dark(#f8efdc,#2a1f1a);--ink:light-dark(#230f0c,#f5e9d2);--mute:light-dark(#615c44,#c0af91);--line:light-dark(#c0af91,#4a3a30);--acc:#c06a45;--acc2:#8a3f2a;--olive:#615c44}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Pixelify Sans",Nunito,sans-serif;line-height:1.05;margin:0}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;padding:0 12px;border:2px solid var(--ink);background:var(--card);border-radius:6px;font-weight:700;cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc2);color:#fff8ec}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--olive);color:#f5e9d2;padding:14px 16px}
+header div{max-width:1100px;margin:auto;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+header h1{font-size:30px}
+nav{display:flex;gap:6px}
+nav button{border-color:#f5e9d2;background:transparent;color:#f5e9d2;min-height:40px}
+nav button[aria-pressed=true]{background:#f5e9d2;color:#230f0c}
+main{max-width:1100px;margin:auto;padding:16px}
+.note{font-size:13px;color:var(--mute)}
+</style>
+<header><div><h1>Pixel Bonsai tree lab</h1>
+<nav><button id="tGrow" aria-pressed="true">Grow</button><button id="tBatch" aria-pressed="false">Batch</button><button id="tRules" aria-pressed="false">Rules</button></nav></div></header>
+
+<main>
+<style>
+.grow{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:860px){.grow{grid-template-columns:minmax(0,520px) minmax(0,1fr)}}
+.win{background:var(--olive);padding:8px;border-radius:10px;border:3px solid #230f0c}
+.win canvas{display:block;width:100%;aspect-ratio:1;image-rendering:pixelated;border-radius:4px;touch-action:manipulation;cursor:crosshair}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+.stats div{background:var(--card);border:2px solid var(--line);border-radius:6px;padding:6px 8px}
+.stats b{display:block;font-family:"Pixelify Sans",sans-serif;font-size:22px;line-height:1.1}
+.stats span{font-size:13px;color:var(--mute)}
+.seed{display:flex;gap:6px;align-items:center}
+.seed input{width:110px;min-height:44px;font-size:16px;padding:0 10px;border:2px solid var(--ink);border-radius:6px;background:var(--card)}
+.panel{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:14px}
+.panel h2{font-size:22px;margin-bottom:8px}
+.sl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding:6px 0;border-top:1px solid var(--line)}
+.sl label{font-size:15px}.sl output{font-weight:700;font-variant-numeric:tabular-nums}
+.sl input{grid-column:1/-1;width:100%;accent-color:var(--acc);height:28px}
+select{min-height:44px;border:2px solid var(--ink);border-radius:6px;background:var(--card);padding:0 8px;font-size:16px;max-width:100%}
+textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:6px;padding:8px}
+.seg{display:flex}.seg button{border-radius:0}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}.seg button+button{margin-left:-2px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#msg{min-height:1.5em;font-weight:600;color:var(--acc2)}
+</style>
+<section id="vGrow" class="grow">
+ <div>
+  <div class="win"><canvas id="cv" width="512" height="512" aria-label="Bonsai tree. Tap a branch to prune it."></canvas></div>
+  <div class="row">
+   <button class="pri" id="g1">Grow</button><button id="g10">+10</button><button id="g50">+50</button><button id="play">Play</button><button id="undo">Undo</button>
+  </div>
+  <div class="row">
+   <div class="seg" role="group" aria-label="Pruning tool"><button id="toolB" aria-pressed="true">Branch cutter</button><button id="toolL" aria-pressed="false">Leaf trim</button></div>
+   <div class="seg" role="group" aria-label="View"><button id="viewG" aria-pressed="true">Growth</button><button id="viewB" aria-pressed="false">Branches</button><button id="viewP" aria-pressed="false">Pretty</button></div>
+   <label for="speed">Play speed</label><select id="speed"><option value="1500">Slow</option><option value="800">Medium</option><option value="300">Fast</option></select>
+  </div>
+  <div class="row">
+   <div class="seed"><label for="seed">Seed</label><input id="seed" inputmode="numeric" value="1"><button id="dice" aria-label="Random seed">New seed</button></div>
+   <button id="restart">Restart</button>
+  </div>
+  <p id="msg">Branch cutter: tap a branch to cut it and everything beyond it.</p>
+  <div class="stats" id="stats"></div>
+ </div>
+ <div class="panel">
+  <h2>Growth rules</h2>
+  <div class="row" style="margin-top:0"><label for="preset">Preset</label><select id="preset"></select><label for="col">Leaves</label><select id="col"><option value="pine">Green</option><option value="maple">Maple red</option><option value="cherry">Cherry pink</option><option value="gold">Autumn gold</option></select></div>
+  <p class="note">Changing a rule regrows the same seed to the same cycle and replays your cuts at the same spots.</p>
+  <div id="sliders"></div>
+  <details style="margin-top:12px"><summary>Copy or load a setup</summary>
+   <p class="note">A setup holds the seed, cycle, rules and cuts, so any tree can be rebuilt exactly.</p>
+   <div class="row"><button id="copy">Copy setup</button><button id="load">Load pasted setup</button></div>
+   <textarea id="setup" aria-label="Setup JSON" style="margin-top:8px"></textarea>
+  </details>
+ </div>
+</section>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:end;margin-bottom:14px}
+.bar label{display:grid;gap:2px;font-size:14px}
+.bar input{width:120px;min-height:44px;font-size:16px;padding:0 10px;border:2px solid var(--ink);border-radius:6px;background:var(--card)}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:14px}
+.sum div{background:var(--card);border:2px solid var(--line);border-radius:8px;padding:8px 10px}
+.sum b{font-family:"Pixelify Sans",sans-serif;font-size:24px;display:block}
+.sum span{font-size:13px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.th{background:var(--card);border:2px solid var(--line);border-radius:8px;padding:6px;cursor:pointer;text-align:left;min-height:0;font-weight:400}
+.th canvas{width:100%;aspect-ratio:1;image-rendering:pixelated;display:block;border-radius:4px}
+.th p{margin:4px 0 0;font-size:13px;line-height:1.35}
+.flag{color:var(--acc2);font-weight:700}
+</style>
+<section id="vBatch" hidden>
+ <div class="bar">
+  <label>First seed<input id="bSeed" inputmode="numeric" value="1"></label>
+  <label>Trees<input id="bN" inputmode="numeric" value="12"></label>
+  <label>Cycles each<input id="bC" inputmode="numeric" value="60"></label>
+  <button class="pri" id="bRun">Generate batch</button>
+ </div>
+ <p class="note">Uses the current rules on the Grow tab, with no pruning. Tap a tree to open it on the Grow tab.</p>
+ <div class="sum" id="bSum"></div>
+ <div class="grid" id="bGrid"></div>
+</section>
+
+<style>
+.rules{max-width:760px}
+.rules h2{font-size:28px;margin:6px 0 12px}
+.rules h3{font-size:20px;margin:20px 0 6px}
+.rules p,.rules li{margin:6px 0}
+.rules ul{padding-left:20px}
+</style>
+<section id="vRules" class="rules" hidden>
+ <h2>How a tree grows here</h2>
+ <p>Each cycle the tree gets a budget of pixels (5–10 by default). A tree is a set of <b>growing tips</b> that compete for that budget. Every pixel remembers its parent, so the tree is a real branching structure and you can cut it anywhere.</p>
+ <h3>Where the pixels go</h3>
+ <ul>
+  <li><b>Leaf share</b> of the budget goes to foliage pads clustered around tips. The rest goes to wood.</li>
+  <li>Each wood pixel goes to one tip, chosen at random but weighted by <b>vigour</b> raised to the <b>apical dominance</b> power, times the light that tip gets. A high dominance setting lets the leader take almost everything, so the tree grows tall and narrow. A low setting spreads growth around, so it grows into a broom.</li>
+  <li>Sometimes one wood pixel thickens the trunk instead. It goes beside the node carrying the most wood above it, which gives a natural taper.</li>
+  <li>If a pixel can't be placed anywhere, it goes to the other pool, so growth rarely stalls.</li>
+ </ul>
+ <h3>How a tip moves</h3>
+ <ul>
+  <li>A tip has a heading that wanders slowly (<b>wobble</b>) and is bent by <b>upward pull</b> and <b>wind</b>. It steps to the neighbouring pixel that best matches its heading.</li>
+  <li>A tip can't step next to an unrelated branch, so branches never fuse. If it's boxed in, it stops.</li>
+  <li>Once a tip has grown the minimum number of pixels since its last branch, it may split off a side branch at roughly the <b>branch angle</b>. The new branch's vigour is its parent's times the <b>side-branch vigour</b>.</li>
+  <li>Only the leader feels the full upward pull. <b>Side branches stay level</b> reduces the pull on every other branch, so they reach outwards the way real bonsai branches do.</li>
+  <li><b>Branch reach</b> makes each level of branching split less often than the one before, so main branches grow long before they fork into twigs.</li>
+  <li><b>Unevenness</b> gives each new branch a random strength, angle and side, so some branches run long and others stay short, and the two sides of the tree differ.</li>
+ </ul>
+ <h3>Light, pruning and back-budding</h3>
+ <ul>
+  <li>Light is measured as how open the area just above a tip is. A tip that stays under the <b>shade threshold</b> for four cycles dies back. This is why dense trees go bare inside, as real ones do.</li>
+  <li>A <b>branch cut</b> removes the branch and everything that grew from it, including its leaves. After the <b>back-bud delay</b>, new buds sprout at points along the stem below the cut, on alternating sides or toward open space. <b>New buds per cut</b> sets how many, and a bigger cut wakes more of them.</li>
+  <li>While the cut heals, tips close to the cut rest, so the next cycles of growth go elsewhere on the tree. When the cut wakes, regrowth usually <b>splits at the cut</b> into two branches (sometimes three after a big cut), so a cut branch comes back forked, denser and twiggier, as real bonsai do.</li>
+  <li>The <b>Growth</b> and <b>Branches</b> views show the real 64×64 pixels the model uses. <b>Pretty</b> draws the same tree at 128×128 in the bench style, with rounded leaf clumps, a tapered trunk, an outline round the outside and a pot that varies by seed. Cuts still land on the same spots in every view.</li>
+  <li><b>Leaf trim</b> removes the foliage in a small square where you tap and leaves the wood. That lets light into the tips underneath and keeps them from dying back, but it doesn't wake new buds.</li>
+  <li>If you cut off the leader, the first new bud at the cut takes over as the new leader.</li>
+  <li><b>Seek open space</b> makes new branches and buds pick the side with more empty canvas, so gaps such as a bare side fill in over time.</li>
+ </ul>
+ <h3>Testing</h3>
+ <p>Everything is driven by one seeded random generator. The same seed, rules and cuts always give the same tree, so a setup can be copied out, shared and rebuilt exactly. The Batch tab grows many seeds at once and flags trees that hit the edge of the canvas, lean too far to one side, have too few leaves or have stalled.</p>
+</section>
+</main>
+
+<script>
+{
+//SIM
+const W=64,SOIL=55;
+const PAL={paper:'#f5e9d2',dot:'#d8c8a8',ol:'#230f0c',soil:'#432b22',
+ bark:["#432b22","#633e35","#774f36","#8d6240","#9f7a4a","#bc8b5c"],
+ leaf:{pine:["#192f2e","#355141","#507450","#6a9060","#84aa7b","#aed89b"],maple:["#5c1e22","#983d3e","#c25a4a"],cherry:["#a8506c","#e9a6bd","#f6d0dc"],gold:["#cb7f33","#f3c153","#f7dc8a"]},
+ pot:["#8a3f2a","#c06a45"]};
+const PRESETS={
+ pine:{name:'Formal upright pine',min:5,max:10,up:.4,wind:0,jit:.35,br:.3,inter:3,ang:85,level:.9,uneven:.6,reach:3,apex:1.3,split:.8,leaf:.6,pad:2.5,leafDepth:10,shade:.3,back:3,cutBuds:3,fork:.8,seek:.6,thick:.5,col:'pine'},
+ maple:{name:'Informal maple',min:5,max:10,up:.25,wind:0,jit:.6,br:.3,inter:3,ang:70,level:.85,uneven:1,reach:2.5,apex:.9,split:.8,leaf:.6,pad:3,leafDepth:8,shade:.3,back:3,cutBuds:3,fork:.8,seek:.6,thick:.5,col:'maple'},
+ juniper:{name:'Windswept juniper',min:5,max:10,up:.2,wind:.3,jit:.5,br:.3,inter:3,ang:75,level:.85,uneven:1,reach:3,apex:1.1,split:.75,leaf:.6,pad:2.5,leafDepth:8,shade:.3,back:3,cutBuds:3,fork:.8,seek:.5,thick:.45,col:'pine'},
+ cherry:{name:'Broom cherry',min:5,max:10,up:.3,wind:0,jit:.4,br:.45,inter:2,ang:45,level:.35,uneven:.5,reach:.5,apex:.7,split:.8,leaf:.6,pad:3.5,leafDepth:12,shade:.25,back:3,cutBuds:4,fork:.85,seek:.6,thick:.55,col:'cherry'}};
+const N8=[[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1],[0,1],[1,1]],N4=[[1,0],[-1,0],[0,1],[0,-1]];
+function rnd(t){let a=(t.s=(t.s+0x6D2B79F5)|0);a=Math.imul(a^a>>>15,a|1);a^=a+Math.imul(a^a>>>7,a|61);return((a^a>>>14)>>>0)/4294967296}
+function gau(t){return(rnd(t)+rnd(t)+rnd(t)-1.5)*2}
+function wrap(a){while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a}
+function addNode(t,x,y,p,k,bark){const i=t.nodes.length;if(!t.edge&&(x<=2||x>=61||y<=3))t.edge=t.cycle;t.nodes.push({x,y,p,k,b:t.cycle,d:p<0?0:t.nodes[p].d+1,th:0,bark:!!bark,dead:false});t.cells[y*W+x]=i;return i}
+function at(t,x,y){return x<0||y<0||x>=W||y>SOIL?-2:t.cells[y*W+x]}
+function mkTree(seed,P){
+ const t={seed,P,s:(seed*2654435761)>>>0||1,cycle:0,nodes:[],cells:new Array(W*W).fill(-1),buds:[],wounds:[],cuts:[],last:0,edge:0};
+ addNode(t,32,SOIL,-1,'w');
+ t.buds.push(bud(0,-Math.PI/2,1,true));
+ return t}
+function bud(n,dir,vig,lead,ord){return{n,dir,ord:ord||0,vig:Math.min(vig,1.3),since:0,dark:0,side:1,live:true,light:1,lead:!!lead,rest:0}}
+function family(t,i,j){
+ let a=i;for(let k=0;k<4&&a>=0;k++){if(a===j)return true;a=t.nodes[a].p}
+ const pj=t.nodes[j].p;a=i;for(let k=0;k<3&&a>=0;k++){if(pj===a)return true;a=t.nodes[a].p}
+ return false}
+function step(t,b){
+ const P=t.P,n=t.nodes[b.n];
+ b.dir+=gau(t)*P.jit*.25;
+ const up=b.lead?P.up:P.up*(1-P.level);
+ let d=Math.atan2(Math.sin(b.dir)-up,Math.cos(b.dir)+P.wind)+gau(t)*P.jit*.5;
+ let best=-1,bs=-.35;
+ for(const[dx,dy]of N8){
+  const x=n.x+dx,y=n.y+dy;
+  if(x<2||x>61||y<3||y>=SOIL)continue;
+  const c=t.cells[y*W+x];
+  if(c>=0&&t.nodes[c].k==='w')continue;
+  let ok=true;
+  for(const[ex,ey]of N8){const q=at(t,x+ex,y+ey);if(q>=0&&t.nodes[q].k==='w'&&!family(t,b.n,q)){ok=false;break}}
+  if(!ok)continue;
+  const s=(dx*Math.cos(d)+dy*Math.sin(d))/Math.hypot(dx,dy);
+  if(s>bs){bs=s;best=y*W+x}}
+ if(best<0)return false;
+ const x=best%W,y=(best/W)|0,c=t.cells[best];
+ if(c>=0)kill(t,c);
+ b.n=addNode(t,x,y,b.n,'w');
+ b.dir+=.12*wrap(d-b.dir);
+ b.since++;
+ if(b.since>=P.inter&&rnd(t)<P.br/(1+b.ord*P.reach)){
+  b.side=-b.side;const s=rnd(t)<.75-.3*Math.min(P.uneven,1)?b.side:-b.side;
+  const nn=t.nodes[b.n],ba=P.ang*Math.PI/180*(1+(rnd(t)-.5)*(.4+.6*P.uneven));
+  let s2=s;if(rnd(t)<P.seek*.6)s2=open(t,nn.x,nn.y,b.dir+ba)>=open(t,nn.x,nn.y,b.dir-ba)?1:-1;
+  t.buds.push(bud(b.n,b.dir+s2*ba,b.vig*P.split*Math.exp(gau(t)*P.uneven*.6),false,b.ord+1));
+  b.since=0}
+ return true}
+function open(t,x,y,d){
+ let o=0,c=0;
+ for(let r=2;r<=12;r++)for(const sp of[-.35,0,.35]){const cx=Math.round(x+Math.cos(d+sp)*r),cy=Math.round(y+Math.sin(d+sp)*r);c++;if(cx>=2&&cx<=61&&cy>=3&&cy<SOIL&&t.cells[cy*W+cx]<0)o++}
+ return o/c}
+function sprout(t,w){
+ const P=t.P,rad=Math.PI/180;
+ const k=Math.max(1,Math.round(P.cutBuds*(.6+Math.min(w.k,60)/75)));
+ let m=w.n,placed=0,side=rnd(t)<.5?1:-1,steps=0,lead=w.lead;
+ const top=t.nodes[m];
+ if(!top.dead&&!top.bark&&top.y<SOIL-2){
+  // regrowth at the cut: usually splits into two (a big cut sometimes three)
+  const pp=top.p>=0?t.nodes[top.p]:null,bd=pp?Math.atan2(top.y-pp.y,top.x-pp.x):-Math.PI/2;
+  const f=rnd(t)<(P.fork??.8)?(w.k>25&&rnd(t)<.3?3:2):1;
+  const a=P.ang*rad*(.45+.25*rnd(t));
+  for(let j=0;j<f;j++){
+   const off=f===1?0:f===2?(j?1:-1)*a:(j-1)*a;
+   t.buds.push(bud(m,bd+off,1.15*(.9+.2*rnd(t)),lead&&j===0,lead&&j===0?0:1));}
+  lead=false;placed++;m=top.p;steps=1}
+ while(m>=0&&placed<k&&steps<14){
+  const nd=t.nodes[m];if(nd.dead)break;
+  if(steps%2===0&&!nd.bark&&nd.y<SOIL-2){
+   const pp=nd.p>=0?t.nodes[nd.p]:null,bd=pp?Math.atan2(nd.y-pp.y,nd.x-pp.x):-Math.PI/2;
+   if(lead){t.buds.push(bud(m,bd,1,true,0));lead=false}
+   else{
+    const a=P.ang*rad*(.8+.4*rnd(t));let sd=side;
+    if(rnd(t)<P.seek)sd=open(t,nd.x,nd.y,bd+a)>=open(t,nd.x,nd.y,bd-a)?1:-1;
+    t.buds.push(bud(m,bd+sd*a,Math.max(P.split,.75)*(.75+.25*rnd(t)),false,1));side=-side}
+   placed++}
+  m=nd.p;steps++}
+}
+function pickBud(t){
+ let sum=0;const ws=[];
+ for(const b of t.buds){const w=b.live&&!(b.rest>t.cycle)?Math.pow(b.vig,t.P.apex)*(.2+b.light):0;ws.push(w);sum+=w}
+ if(sum<=0)return null;
+ let r=rnd(t)*sum;for(let i=0;i<ws.length;i++){r-=ws[i];if(r<=0&&ws[i]>0)return t.buds[i]}
+ return null}
+function wood(t){for(let tries=0;tries<6;tries++){const b=pickBud(t);if(!b)return false;if(step(t,b))return true;b.live=false}return false}
+function leaf(t){
+ const P=t.P,tips=t.buds.filter(b=>!t.nodes[b.n].dead&&t.nodes[b.n].d>=P.leafDepth);
+ if(!tips.length)return false;
+ for(let tries=0;tries<24;tries++){
+  const b=tips[Math.floor(rnd(t)*tips.length)],n=t.nodes[b.n];
+  const x=n.x+Math.round(gau(t)*P.pad),y=n.y+Math.round(gau(t)*P.pad*.45-1);
+  if(x<1||x>62||y<1||y>=SOIL||t.cells[y*W+x]>=0)continue;
+  if(!N4.some(([dx,dy])=>at(t,x+dx,y+dy)>=0))continue;
+  let nb=0;for(const[dx,dy]of N8)if(at(t,x+dx,y+dy)>=0)nb++;
+  if(nb<3&&rnd(t)>.15*nb)continue;
+  addNode(t,x,y,b.n,'l');return true}
+ return false}
+function thicken(t){
+ const N=t.nodes,cnt=new Int32Array(N.length);
+ for(let i=N.length-1;i>=0;i--){const n=N[i];if(n.dead||n.k!=='w'||n.bark)continue;cnt[i]++;if(n.p>=0)cnt[n.p]+=cnt[i]}
+ let best=-1,bv=1;
+ for(let i=0;i<N.length;i++){const n=N[i];if(n.dead||n.k!=='w'||n.bark)continue;const v=cnt[i]/(30*(n.th+1)**2);if(v>bv){bv=v;best=i}}
+ if(best<0)return false;
+ const n=N[best];
+ for(let k=0;k<2;k++){
+  const th=n.th+k,off=(th%2?-1:1)*(1+(th>>1)),x=n.x+off,y=n.y;
+  if(x<1||x>62)continue;const c=t.cells[y*W+x];
+  if(c>=0&&N[c].k==='w')continue;
+  if(c>=0)kill(t,c);
+  n.th=th+1;addNode(t,x,y,best,'w',true);return true}
+ n.th+=2;return false}
+function kill(t,k){
+ const N=t.nodes,dead=new Uint8Array(N.length);let removed=0;
+ for(let i=k;i<N.length;i++){const n=N[i];if(n.dead)continue;if(i===k||(n.p>=0&&dead[n.p])){dead[i]=1;n.dead=true;t.cells[n.y*W+n.x]=-1;removed++}}
+ t.buds=t.buds.filter(b=>!N[b.n].dead);
+ return removed}
+function grow(t){
+ const P=t.P;t.cycle++;
+ t.wounds=t.wounds.filter(w=>{
+  if(t.cycle<w.at)return true;
+  if(!t.nodes[w.n].dead)sprout(t,w);
+  return false});
+ for(const b of t.buds){
+  if(!b.live)continue;const n=t.nodes[b.n];let o=0,c=0;
+  for(let y=n.y-9;y<n.y-3;y++)for(let x=n.x-3;x<=n.x+3;x++){c++;if(x>=0&&x<W&&y>=0&&t.cells[y*W+x]>=0)o++}
+  b.light=1-o/c;
+  if(b.light<P.shade){if(++b.dark>3)b.live=false}else b.dark=0}
+ const lo=Math.min(P.min,P.max),hi=Math.max(P.min,P.max);
+ const total=lo+Math.floor(rnd(t)*(hi-lo+1));
+ const leafN=Math.round(total*P.leaf);let made=0;
+ for(let k=0;k<total;k++){
+  if(k===0&&rnd(t)<P.thick&&thicken(t)){made++;continue}
+  const wantLeaf=k>=total-leafN;
+  if(wantLeaf?(leaf(t)||wood(t)):(wood(t)||leaf(t)))made++}
+ t.last=made;return made}
+function prune(t,x,y,m){
+ if(m==='l'){
+  let removed=0;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const q=at(t,x+dx,y+dy);if(q>0&&t.nodes[q].k==='l')removed+=kill(t,q)}
+  if(removed)t.cuts.push({c:t.cycle,x,y,m});
+  return removed}
+ let k=-1,bd=99;const R=m==='b'?2:1;
+ for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){const q=at(t,x+dx,y+dy);if(q>0&&(m!=='b'||t.nodes[q].k==='w')){const d=dx*dx+dy*dy;if(d<bd){bd=d;k=q}}}
+ if(k>0&&m==='b'&&t.nodes[k].bark)k=t.nodes[k].p;
+ if(k<=0)return 0;
+ const n=t.nodes[k];
+ t.cuts.push(m?{c:t.cycle,x:n.x,y:n.y,m}:{c:t.cycle,x:n.x,y:n.y});
+ const isWood=n.k==='w'&&!n.bark&&n.p>=0,par=n.p,cx=n.x,cy=n.y;
+ const hadLead=t.buds.some(b=>b.lead);
+ const removed=kill(t,k);
+ if(isWood){
+  t.wounds.push({n:par,at:t.cycle+t.P.back,k:removed,lead:hadLead&&!t.buds.some(b=>b.lead)});
+  for(const b of t.buds){const q=t.nodes[b.n];if(b.live&&Math.abs(q.x-cx)<=6&&Math.abs(q.y-cy)<=6)b.rest=Math.max(b.rest||0,t.cycle+t.P.back)}}
+ return removed}
+function rebuild(seed,P,cycles,cuts){
+ const t=mkTree(seed,P);
+ const apply=()=>{for(const c of cuts)if(c.c===t.cycle)prune(t,c.x,c.y,c.m)};
+ while(t.cycle<cycles){apply();grow(t)}
+ apply();return t}
+function stats(t){
+ let w=0,l=0,mnx=99,mxx=-1,mny=99,lx=0,live=0;
+ for(const n of t.nodes){if(n.dead)continue;if(n.k==='w')w++;else{l++;lx+=n.x}
+  if(n.x<mnx)mnx=n.x;if(n.x>mxx)mxx=n.x;if(n.y<mny)mny=n.y}
+ for(const b of t.buds)if(b.live)live++;
+ return{edge:t.edge,w,l,h:SOIL-mny+1,wid:mxx-mnx+1,mnx,mxx,mny,live,lean:l?lx/l-32:0,leafPct:w+l?l/(w+l):0}}
+//ENDSIM
+function draw(t,cv,dots,bare){
+ const ctx=cv.getContext('2d'),S=cv.width/W,P=t.P;
+ ctx.fillStyle=PAL.paper;ctx.fillRect(0,0,cv.width,cv.height);
+ if(dots&&S>=6){ctx.fillStyle=PAL.dot;for(let y=0;y<W;y++)for(let x=0;x<W;x++)ctx.fillRect(x*S+S/2-1,y*S+S/2-1,2,2)}
+ const px=(x,y,c)=>{ctx.fillStyle=c;ctx.fillRect(x*S,y*S,S,S)};
+ for(let x=19;x<=44;x++)px(x,SOIL,PAL.soil);
+ for(let x=16;x<=47;x++)px(x,56,PAL.pot[0]);
+ for(let y=57;y<=60;y++)for(let x=17;x<=46;x++)px(x,y,x===17||x===46?PAL.pot[0]:PAL.pot[1]);
+ for(let x=19;x<=44;x++)px(x,61,PAL.pot[0]);
+ for(let x=21;x<=42;x++)px(x,62,PAL.pot[0]);
+ for(const x of[21,22,23,40,41,42])px(x,63,PAL.bark[0]);
+ const lp=PAL.leaf[P.col]||PAL.leaf.pine,L=lp.length,big=L>3;
+ const occ=(x,y)=>{const q=at(t,x,y);return q>=0};
+ for(let y=1;y<SOIL;y++)for(let x=0;x<W;x++){
+  break}
+ for(const n of t.nodes){
+  if(n.dead||(bare&&n.k==='l'))continue;let c;
+  if(n.k==='w'){
+   if(n.bark){const p=t.nodes[n.p];c=n.x<p.x?PAL.bark[2]:PAL.bark[1]}
+   else{const a=t.cycle-n.b;c=PAL.bark[a<4?5:a<10?4:a<20?3:a<40?2:1]}}
+  else c=lp[big?3:1];
+  px(n.x,n.y,c)}}
+
+const POTS=[["#8a3f2a","#c06a45","#d98a62"],["#2d393a","#517397","#5b9ad6"],["#485766","#829da2","#aa998c"],["#311b18","#633e35","#8d6240"],["#968a80","#dbcaaa","#f5e9d2"]];
+const RAMP={pine:["#192f2e","#355141","#507450","#6a9060","#84aa7b","#aed89b"],maple:["#311b18","#5c1e22","#983d3e","#983d3e","#c25a4a","#c25a4a"],cherry:["#a8506c","#a8506c","#e9a6bd","#e9a6bd","#f6d0dc","#f6d0dc"],gold:["#774f36","#cb7f33","#cb7f33","#f3c153","#f3c153","#f7dc8a"]};
+function hsh(x,y){let h=(x*374761393+y*668265263)|0;h=Math.imul(h^h>>>13,1274126177);return(h^h>>>16)>>>0}
+function drawPretty(t,cv){
+ const G=128,S=cv.width/G,ctx=cv.getContext('2d'),N=t.nodes,B=PAL.bark,ramp=RAMP[t.P.col]||RAMP.pine;
+ const col=new Array(G*G).fill(null),leafM=new Uint8Array(G*G),woodM=new Uint8Array(G*G),solid=new Uint8Array(G*G),wu=new Float32Array(G*G),wr=new Float32Array(G*G),wd=new Float32Array(G*G),wv=new Uint8Array(G*G);
+ const set=(x,y,c)=>{col[y*G+x]=c;solid[y*G+x]=1};
+ const pot=POTS[t.seed%POTS.length],moss=['#507450','#6a9060','#84aa7b'];
+ for(let y=109;y<=111;y++)for(let x=32;x<=95;x++){const h=hsh(x,y)%7;set(x,y,y===109&&h<3?moss[h]:y===110&&h<2?moss[h]:PAL.soil)}
+ for(let y=112;y<=114;y++)for(let x=28;x<=99;x++)set(x,y,y===112?pot[2]:x===28||x===99?pot[0]:pot[1]);
+ for(let y=115;y<=121;y++)for(let x=31;x<=96;x++)set(x,y,x<=33?pot[2]:x>=93||y===121?pot[0]:pot[1]);
+ for(let y=122;y<=123;y++)for(let x=35;x<=92;x++)set(x,y,pot[0]);
+ for(const x0 of[40,79])for(let y=124;y<=125;y++)for(let x=x0;x<x0+9;x++)set(x,y,pot[0]);
+ const cnt=new Int32Array(N.length);
+ for(let i=N.length-1;i>=0;i--){const n=N[i];if(n.dead||n.k!=='w'||n.bark)continue;cnt[i]++;if(n.p>=0)cnt[n.p]+=cnt[i]}
+ for(let i=0;i<N.length;i++){
+  const n=N[i];if(n.dead||n.k!=='w'||n.bark)continue;
+  const p=n.p>=0?N[n.p]:n,X1=2*p.x+1,Y1=2*p.y+1,X2=2*n.x+1,Y2=2*n.y+1;
+  let rad=Math.min(5.5,.55+Math.sqrt(cnt[i])*.3);if(Y2>98)rad+=(Y2-98)*.2;
+  const L=Math.hypot(X2-X1,Y2-Y1),st=Math.max(1,Math.ceil(L*2));
+  for(let q=0;q<=st;q++){
+   const cx=X1+(X2-X1)*q/st,cy=Y1+(Y2-Y1)*q/st;
+   for(let y=Math.floor(cy-rad);y<=Math.ceil(cy+rad);y++)for(let x=Math.floor(cx-rad);x<=Math.ceil(cx+rad);x++){
+    if(x<0||y<0||x>=G||y>111)continue;
+    const dx=x+.5-cx,dy=y+.5-cy,d2=dx*dx+dy*dy;if(d2>rad*rad+.3)continue;
+    const k=y*G+x;
+    // keep the thickest stroke; among equal strokes keep the nearest centre, so shading follows the branch's own cross-section
+    if(!woodM[k]||rad>wr[k]+.05||(rad>wr[k]-.05&&d2<wd[k])){woodM[k]=1;wr[k]=rad;wd[k]=d2;wu[k]=-(dx*.6+dy*.8)/Math.max(rad,1);wv[k]=Math.abs(Y2-Y1)>=Math.abs(X2-X1)?1:0}}}}
+ const F=new Float32Array(G*G),R=3.4;
+ for(const n of N){if(n.dead||n.k!=='l')continue;const X=2*n.x+1,Y=2*n.y+1;
+  for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const x=X+dx,y=Y+dy,d=dx*dx+dy*dy;if(d<R*R&&x>=0&&x<G&&y>=0&&y<108)F[y*G+x]+=R*R-d}}
+ for(let k=0;k<G*G;k++)if(F[k]>5)leafM[k]=1;
+ for(let it=0;it<2;it++){const m=leafM.slice();for(let y=1;y<107;y++)for(let x=1;x<G-1;x++){let c=0;for(const[dx,dy]of N8)c+=m[(y+dy)*G+x+dx];const k=y*G+x;if(c>=6)leafM[k]=1;else if(c<=2)leafM[k]=0}}
+ for(let y=0;y<112;y++)for(let x=0;x<G;x++){
+  const k=y*G+x;
+  if(leafM[k]){
+   let a=0,b=0;while(a<4&&y-a-1>=0&&leafM[k-(a+1)*G])a++;while(b<3&&leafM[k+(b+1)*G])b++;
+   const h=hsh(x,y),g=((F[k+G]-F[k-G])+.6*(F[k+1]-F[k-1]))/(F[k]+6);
+   let i=a===0?5:b===0?0:g>.55?5:g>.2?4:g>-.15?(h%5===0?2:3):g>-.5?1:0;
+   if(a===1&&i<4)i=4;
+   if(t.P.col==='cherry'&&i>=2&&h%9===0)i=5;
+   set(x,y,ramp[i])}
+  else if(woodM[k]){
+   // light from upper left; bark streaks run along the branch
+   const u=wu[k]+((hsh(x,y)%7)-3)*.025,h=wv[k]?hsh(x,(y/3)|0):hsh((x/3)|0,y);
+   let c;
+   if(wr[k]<1.3)c=u>.1?B[4]:B[3];
+   else if(u>.5)c=h%6===0?B[3]:B[4];
+   else if(u>.12)c=h%4===0?B[2]:B[3];
+   else if(u>-.35)c=h%4===0?B[1]:h%7===0?B[3]:B[2];
+   else c=h%5===0?B[1]:B[0];
+   set(x,y,c)}}
+ const seen=new Uint8Array(G*G),qu=[];
+ for(let x=0;x<G;x++)for(const y of[0,G-1])qu.push(y*G+x);for(let y=0;y<G;y++)for(const x of[0,G-1])qu.push(y*G+x);
+ while(qu.length){const k=qu.pop();if(seen[k]||solid[k])continue;seen[k]=1;const x=k%G,y=(k/G)|0;
+  if(x>0)qu.push(k-1);if(x<G-1)qu.push(k+1);if(y>0)qu.push(k-G);if(y<G-1)qu.push(k+G)}
+ // Enclosed gaps: only fill tiny pinholes with shade; bigger gaps stay open paper with an outline
+ for(let s=0;s<G*G;s++){if(seen[s]||solid[s])continue;
+  const reg=[],st=[s];seen[s]=1;
+  while(st.length){const k=st.pop();reg.push(k);const x=k%G,y=(k/G)|0;
+   for(const j of[x>0?k-1:-1,x<G-1?k+1:-1,y>0?k-G:-1,y<G-1?k+G:-1])if(j>=0&&!seen[j]&&!solid[j]){seen[j]=1;st.push(j)}}
+  if(reg.length<=4)for(const k of reg)col[k]=ramp[1]}
+ ctx.fillStyle=PAL.paper;ctx.fillRect(0,0,cv.width,cv.height);
+ ctx.fillStyle='#dbcaaa';ctx.fillRect(30*S,126*S,68*S,2*S);
+ for(let k=0;k<G*G;k++){
+  const x=k%G,y=(k/G)|0;let c=col[k];
+  if(!c){
+   if((x>0&&solid[k-1])||(x<G-1&&solid[k+1])||(y>0&&solid[k-G])||(y<G-1&&solid[k+G]))c=PAL.ol}
+  if(c){ctx.fillStyle=c;ctx.fillRect(x*S,y*S,S,S)}}}
+const $=id=>document.getElementById(id);
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let P=Object.assign({},PRESETS.pine),T,hist=[],timer=null;
+try{const s=JSON.parse(store.get('pb-lab3')||'null');if(s&&s.P)P=Object.assign({},PRESETS.pine,s.P)}catch(e){}
+const SL=[['min','Min pixels per cycle',1,20,1],['max','Max pixels per cycle',1,20,1],['up','Upward pull',0,1,.01],['wind','Wind (sideways pull)',-1,1,.01],['jit','Wobble',0,1.2,.01],['br','Branching chance',0,1,.01],['inter','Min pixels between branches',1,10,1],['ang','Branch angle (degrees)',10,120,1],['level','Side branches stay level',0,1,.05],['uneven','Unevenness',0,1.5,.05],['reach','Branch reach (fewer sub-branches)',0,4,.1],['apex','Apical dominance',0,4,.1],['split','Side-branch vigour',.1,1,.05],['leaf','Leaf share of growth',0,.9,.05],['pad','Foliage pad size',1,7,.5],['leafDepth','Leaves start after (pixels from base)',0,30,1],['shade','Shade dieback threshold',0,.8,.05],['back','Back-bud delay (cycles)',1,20,1],['cutBuds','New buds per cut',1,6,1],['fork','Regrowth splits at the cut',0,1,.05],['seek','Seek open space',0,1,.05],['thick','Trunk thickening chance',0,1,.05]];
+$('sliders').innerHTML=SL.map(([k,l,a,b,s])=>`<div class="sl"><label for="s_${k}">${l}</label><output id="o_${k}"></output><input type="range" id="s_${k}" min="${a}" max="${b}" step="${s}"></div>`).join('');
+$('preset').innerHTML=Object.entries(PRESETS).map(([k,v])=>`<option value="${k}">${v.name}</option>`).join('')+'<option value="custom">Custom</option>';
+function syncUI(){for(const[k]of SL){$('s_'+k).value=P[k];$('o_'+k).textContent=P[k]}$('col').value=P.col;const m=Object.entries(PRESETS).find(([k,v])=>SL.every(([s])=>v[s]===P[s]));$('preset').value=m?m[0]:'custom'}
+function save(){store.set('pb-lab3',JSON.stringify({P,seed:T.seed}))}
+function render(){
+ if(view==='p')drawPretty(T,$('cv'));else draw(T,$('cv'),true,view==='b');const s=stats(T);
+ const items=[['Cycle',T.cycle],['Grew last cycle',T.last+' px'],['Live tips',s.live],['Height',s.h+' px'],['Width',s.wid+' px'],['Wood / leaves',s.w+' / '+s.l]];
+ $('stats').innerHTML=items.map(([a,b])=>`<div><b>${b}</b><span>${a}</span></div>`).join('')}
+function snap(){hist.push(structuredClone({...T,P:null}));if(hist.length>60)hist.shift()}
+function regrow(){T=rebuild(T.seed,P,T.cycle,T.cuts);hist=[];render();save()}
+function restart(seed){T=mkTree(seed,P);hist=[];$('seed').value=seed;render();save()}
+function growN(n){snap();for(let i=0;i<n;i++)grow(T);render()}
+$('g1').onclick=()=>growN(1);$('g10').onclick=()=>growN(10);$('g50').onclick=()=>growN(50);
+let tool='b',view='g';
+function startPlay(){clearInterval(timer);timer=setInterval(()=>{grow(T);render()},+$('speed').value)}
+$('play').onclick=()=>{if(timer){clearInterval(timer);timer=null;$('play').textContent='Play'}else{snap();startPlay();$('play').textContent='Pause'}};
+$('speed').onchange=()=>{if(timer)startPlay()};
+const TIP={b:'Branch cutter: tap a branch to cut it and everything beyond it.',l:'Leaf trim: tap foliage to thin out the leaves there. Branches stay.'};
+function setTool(m){tool=m;$('toolB').setAttribute('aria-pressed',m==='b');$('toolL').setAttribute('aria-pressed',m==='l');$('msg').textContent=TIP[m]}
+function setView(v){view=v;for(const k of'gbp')$('view'+k.toUpperCase()).setAttribute('aria-pressed',k===v);render()}
+$('toolB').onclick=()=>setTool('b');$('toolL').onclick=()=>setTool('l');
+$('viewG').onclick=()=>setView('g');$('viewB').onclick=()=>setView('b');$('viewP').onclick=()=>setView('p');
+$('undo').onclick=()=>{const h=hist.pop();if(h){T=h;T.P=P;render()}};
+$('restart').onclick=()=>restart(parseInt($('seed').value)||1);
+$('dice').onclick=()=>restart(1+Math.floor(Math.random()*99999));
+$('seed').onchange=()=>restart(parseInt($('seed').value)||1);
+$('cv').addEventListener('pointerdown',e=>{
+ const r=e.currentTarget.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/r.width*W),y=Math.floor((e.clientY-r.top)/r.height*W);
+ snap();const n=prune(T,x,y,tool);
+ if(n){$('msg').textContent=tool==='l'?`Trimmed ${n} leaves.`:`Cut ${n} px. New buds will sprout below the cut in ${P.back} cycles.`;render()}else{hist.pop();$('msg').textContent=tool==='l'?'No leaves there to trim.':'No branch there to cut.'}});
+let deb;
+for(const[k]of SL)$('s_'+k).oninput=e=>{P[k]=+e.target.value;$('o_'+k).textContent=P[k];syncUI();clearTimeout(deb);deb=setTimeout(regrow,120)};
+$('preset').onchange=e=>{if(PRESETS[e.target.value]){P=Object.assign({},PRESETS[e.target.value]);syncUI();regrow()}};
+$('col').onchange=e=>{P.col=e.target.value;T.P=P;render();save()};
+$('copy').onclick=async()=>{const j=JSON.stringify({seed:T.seed,cycle:T.cycle,rules:P,cuts:T.cuts});$('setup').value=j;try{await navigator.clipboard.writeText(j);$('msg').textContent='Setup copied.'}catch(e){$('msg').textContent='Setup is in the box below; copy it from there.'}};
+$('load').onclick=()=>{try{const j=JSON.parse($('setup').value);P=Object.assign({},PRESETS.pine,j.rules);syncUI();T=rebuild(j.seed|0||1,P,j.cycle|0,j.cuts||[]);$('seed').value=T.seed;hist=[];render();save();$('msg').textContent='Setup loaded.'}catch(e){$('msg').textContent='That setup could not be read.'}};
+function tab(v){for(const k of['Grow','Batch','Rules']){$('v'+k).hidden=k!==v;$('t'+k).setAttribute('aria-pressed',k===v)}}
+$('tGrow').onclick=()=>tab('Grow');$('tBatch').onclick=()=>tab('Batch');$('tRules').onclick=()=>tab('Rules');
+$('bRun').onclick=()=>{
+ const s0=parseInt($('bSeed').value)||1,n=Math.min(48,Math.max(1,parseInt($('bN').value)||12)),cy=Math.min(400,Math.max(1,parseInt($('bC').value)||120));
+ const rows=[];
+ for(let i=0;i<n;i++){const t=rebuild(s0+i,P,cy,[]),s=stats(t),f=[];
+  if(s.edge)f.push('hit edge at cycle '+s.edge);
+  if(Math.abs(s.lean)>8)f.push('lopsided');
+  if(s.leafPct<.3)f.push('sparse leaves');
+  if(t.last<Math.min(P.min,P.max))f.push('stalled');
+  rows.push({t,s,f})}
+ const avg=k=>Math.round(rows.reduce((a,r)=>a+r.s[k],0)/n),rng=k=>Math.min(...rows.map(r=>r.s[k]))+'–'+Math.max(...rows.map(r=>r.s[k]));
+ const ok=rows.filter(r=>!r.f.length).length,ed=rows.filter(r=>r.s.edge).map(r=>r.s.edge);
+ $('bSum').innerHTML=[[ok+' of '+n,'pass every check'],[avg('h')+' px','average height ('+rng('h')+')'],[avg('wid')+' px','average width ('+rng('wid')+')'],[Math.round(rows.reduce((a,r)=>a+r.s.leafPct,0)/n*100)+'%','average leaf share'],[avg('live'),'average live tips'],[ed.length?'cycle '+Math.round(ed.reduce((a,b)=>a+b,0)/ed.length):'never',ed.length?'average cycle a tree reaches the canvas edge ('+ed.length+' of '+n+' did)':'no tree reached the canvas edge']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
+ $('bGrid').innerHTML=rows.map((r,i)=>`<button class="th" data-i="${i}"><canvas width="128" height="128"></canvas><p><b>Seed ${r.t.seed}</b> · ${r.s.h}×${r.s.wid}<br>${r.f.length?'<span class="flag">'+r.f.join(', ')+'</span>':'All checks pass'}</p></button>`).join('');
+ [...$('bGrid').querySelectorAll('.th')].forEach((el,i)=>{draw(rows[i].t,el.querySelector('canvas'),false);el.onclick=()=>{T=rows[i].t;hist=[];$('seed').value=T.seed;render();save();tab('Grow');scrollTo(0,0)}})};
+syncUI();
+let s0=1;try{const s=JSON.parse(store.get('pb-lab3')||'null');if(s&&s.seed)s0=s.seed}catch(e){}
+T=rebuild(s0,P,40,[]);$('seed').value=s0;render();
+}
+</script>
+</body>
+</html>
