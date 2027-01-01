@@ -45,7 +45,7 @@ button.pri{background:var(--acc);border-color:var(--acc2);color:#fff8ec}
  <div class="stage"><div class="win"><canvas id="cv" width="512" height="512" aria-label="Your bonsai. Tap a branch or leaves to prune."></canvas></div></div>
  <p id="msg" role="status"></p>
  <div class="ctrl">
-  <div class="seg" role="group" aria-label="View"><button id="viewG" aria-pressed="true">Leaves</button><button id="viewB" aria-pressed="false">Branches</button><button id="viewP" aria-pressed="false">Pretty</button><button id="viewF" aria-pressed="false">Fine</button><button id="viewS" aria-pressed="false">Sprites</button></div>
+  <div class="seg" role="group" aria-label="View"><button id="viewG" aria-pressed="true">Leaves</button><button id="viewB" aria-pressed="false">Branches</button><button id="viewP" aria-pressed="false">Pretty</button></div>
   <div class="seg" role="group" aria-label="Pruning tool"><button id="toolB" aria-pressed="true">Branch cut</button><button id="toolL" aria-pressed="false">Leaf trim</button></div>
   <div class="bar"><button id="undo">Undo</button><button class="pri" id="grow">Grow</button><button id="save">Save</button></div>
  </div>
@@ -82,7 +82,7 @@ function addBud(t,n,dir,ord,len,tgt){
   if(ord===0)tgt=UP+gau(t)*.1;
   else{const lift=ord===1?rr(t,-.15,.28):rr(t,-.05,.8);tgt=side>0?-lift:Math.PI+lift}}
  t.buds.push({n,x:N.x,y:N.y,aim:dir,tgt,ord,left:Math.round(len),s:0,since:0,next:ord===0?rr(t,8,12):rr(t,3,5),
-  amp:ord===0?rr(t,.5,.85):rr(t,.3,.6),ph:rnd(t)*6.283,fr:6.283/(ord===0?rr(t,15,24):rr(t,9,17)),
+  amp:ord===0?rr(t,.45,.75):rr(t,.3,.6),ph:rnd(t)*6.283,fr:6.283/(ord===0?rr(t,24,36):rr(t,9,17)),
   side:rnd(t)<.5?-1:1,live:true,rest:0})}
 // Distance between two pixels walking along the wood (99 = far apart)
 function walk(t,i,j){
@@ -104,9 +104,12 @@ function step(t,b){
  let head=b.aim+b.amp*Math.sin(b.ph+b.s*b.fr);
  // close under the height the tree was cut to, shoots turn sideways
  if(b.y-t.top<4&&Math.sin(head)<0)head=Math.atan2(Math.sin(head)*.25*Math.max(0,b.y-t.top)/4,Math.cos(head)||b.side*.1);
+ // wood bends, it does not snap round: limit how far a shoot can turn in one step
+ const turn=[.17,.26,.4,.5][b.ord];
+ if(b.h!==undefined)head=b.h+Math.max(-turn,Math.min(turn,wrap(head-b.h)));
  const f=rnd(t)<.5?1:-1;
  // the trunk may squeeze past a branch rather than stall
- for(const gap of b.ord?[b.ord>1?Math.max(2,P.gap-1):P.gap]:[P.gap,2,1])for(const off of[0,.45*f,-.45*f,.9*f,-.9*f]){
+ for(const gap of b.ord?[b.ord>1?Math.max(2,P.gap-1):P.gap]:[P.gap,2,1])for(const off of b.ord?[0,.35*f,-.35*f,.65*f,-.65*f]:[0,.25*f,-.25*f,.5*f,-.5*f,.8*f,-.8*f]){
   const c=Math.cos(head+off),s=Math.sin(head+off),st=1/Math.max(Math.abs(c),Math.abs(s));
   const fx=b.x+c*st,fy=b.y+s*st,x=Math.round(fx),y=Math.round(fy);
   if(x<XL||x>XR||y<t.top||y>(b.ord?YB:SOIL-1))continue;
@@ -117,7 +120,7 @@ function step(t,b){
    continue}
   if(!clear(t,b.n,x,y,gap))continue;
   if(q>=0)kill(t,q);
-  b.left--;b.s++;b.since++;b.x=fx;b.y=fy;b.rest=t.cycle+pace(t,b);
+  b.left--;b.s++;b.since++;b.x=fx;b.y=fy;b.h=head+off;b.rest=t.cycle+pace(t,b);
   if(off){b.aim+=off*.5;b.left-=b.ord?2:0} // having to dodge shortens a branch
   b.n=addNode(t,x,y,b.n,'w',false,b.ord,Math.max(0,b.left));
   if(b.left<=0){b.live=false;if(b.ord===0)crown(t,b)}
@@ -130,7 +133,7 @@ function side(t,b){
   const h=1-b.left/t.H; // 0 at the soil, 1 at the top
   if(rnd(t)<.8)b.side=-b.side;
   b.next=rr(t,3.2,6.5)*(1.15-.35*h);
-  addBud(t,b.n,UP+b.side*rr(t,1.15,1.5)*(1-.25*h),1,P.reach*(1-.62*h)*rr(t,.6,1.15));
+  addBud(t,b.n,UP+b.side*rr(t,1,1.35)*(1-.25*h),1,P.reach*(1-.62*h)*rr(t,.6,1.15));
  }else if(b.ord<3&&b.left>1){
   b.side=-b.side;b.next=rr(t,3,5.5);
   const len=b.ord===1?Math.min(9,2+b.left*.6)*rr(t,.6,1.2):rr(t,2,4);
@@ -154,8 +157,8 @@ function sprout(t,w){
  if(w.o===0){
   const n=N[m],L=room(t,n.x,n.y,Math.PI+.3),Q=room(t,n.x,n.y,-.3),s=Math.abs(L-Q)<.1?(rnd(t)<.5?-1:1):L>Q?-1:1;
   // a low stump throws a new leaning trunk; a higher cut never regrows a leader, only side branches
-  if(SOIL-n.y<9)addBud(t,m,UP+s*rr(t,.6,.9),0,rr(t,9,13),UP+s*rr(t,.5,.8));
-  else{addBud(t,m,UP+s*rr(t,1.05,1.35),1,t.P.reach*rr(t,.6,.85));addBud(t,m,UP-s*rr(t,1.05,1.35),1,t.P.reach*rr(t,.35,.55))}
+  if(SOIL-n.y<9)addBud(t,m,bd+s*.3,0,rr(t,9,13),UP+s*rr(t,.5,.8));
+  else{addBud(t,m,UP+s*rr(t,.6,.85),1,t.P.reach*rr(t,.6,.85));addBud(t,m,UP-s*rr(t,.75,1),1,t.P.reach*rr(t,.35,.55))}
   spread(t,w,4,4,8);
  }else{
   // a cut branch forks into two shorter shoots, and another branch picks up some of its strength
@@ -204,7 +207,9 @@ function thicken(t){
  for(let i=N.length-1;i>=0;i--){const n=N[i];if(n.dead||n.k!=='w')continue;if(!n.bark)cnt[i]++;if(n.p>=0)cnt[n.p]+=cnt[i]}
  const c=[];
  for(let i=1;i<N.length;i++){const n=N[i];if(n.dead||n.k!=='w'||n.bark)continue;
-  const flare=n.o===0&&n.y>SOIL-4?1:0,v=Math.min(6,Math.sqrt(cnt[i])/3.1)+flare-(n.th+1);if(v>=0)c.push([v,i])}
+  const flare=n.o===0&&n.y>SOIL-4?1:0,v=Math.min(6,Math.sqrt(cnt[i])/3.1)+flare-(n.th+1);
+  // never thicker than the wood below it, so trunk and branches taper evenly
+  if(n.p>0&&n.th>N[n.p].th&&!N[n.p].bark)continue;if(v>=0)c.push([v,i])}
  c.sort((a,b)=>b[0]-a[0]);
  for(const[,i]of c.slice(0,12)){
   const n=N[i],h=heading(t,i),flat=Math.abs(Math.cos(h))>.75;
@@ -213,6 +218,15 @@ function thicken(t){
   const q=t.cells[y*W+x];if(q>=0&&N[q].k==='w')continue;
   if(q>=0)kill(t,q);
   addNode(t,x,y,i,'w',true,n.o,0);return true}
+ return false}
+// fill notches along thick wood so its outline stays smooth
+function smooth(t){
+ const N=t.nodes;
+ for(let i=1,c=N.length;i<c;i++){const n=N[i];if(n.dead||n.k!=='w'||n.o>1||!(n.bark||n.th>0))continue;
+  for(const[dx,dy]of N4){const x=n.x+dx,y=n.y+dy,q=at(t,x,y);if(q===-2||y>=SOIL||(q>=0&&N[q].k==='w'))continue;
+   let a=0,b=0;for(const[ex,ey]of N8){const j=at(t,x+ex,y+ey);if(j>=0&&N[j].k==='w'&&N[j].o===n.o&&walk(t,n.bark?n.p:i,j)<4){b++;if(!ex||!ey)a++}}
+   if(a<3&&b<6)continue;
+   if(q>=0)kill(t,q);addNode(t,x,y,n.bark?n.p:i,'w',true,n.o,0);return true}}
  return false}
 function kill(t,k){
  const N=t.nodes,dead=new Uint8Array(N.length);let removed=0;
@@ -245,6 +259,7 @@ function grow(t){
  for(let k=0;k<total;k++){
   if(k<2&&rnd(t)<P.thick&&thicken(t)){made++;continue}
   if(k>=total-leafN?(leaf(t)||wood(t)):(wood(t)||leaf(t)))made++}
+ smooth(t);smooth(t);
  if(t.nodes.length>2500)tidy(t);
  t.last=made;return made}
 function prune(t,x,y,m){
@@ -474,261 +489,106 @@ function draw(t,cv,dots,bare){
    for(const[dx,dy]of N8)if(isLeaf(n.x+dx,n.y+dy))c++;
    if(c>=4)px(n.x,n.y,lp[big?3:1])}}}
 
-const POTS=[["#8a3f2a","#c06a45","#d98a62"],["#2d393a","#517397","#5b9ad6"],["#485766","#829da2","#aa998c"],["#311b18","#633e35","#8d6240"],["#968a80","#dbcaaa","#f5e9d2"]];
-const RAMP={pine:["#192f2e","#355141","#507450","#6a9060","#84aa7b","#aed89b"],maple:["#311b18","#5c1e22","#983d3e","#983d3e","#c25a4a","#c25a4a"],cherry:["#a8506c","#a8506c","#e9a6bd","#e9a6bd","#f6d0dc","#f6d0dc"],gold:["#774f36","#cb7f33","#cb7f33","#f3c153","#f3c153","#f7dc8a"]};
+// ---- Pretty view: 4 px per tree pixel. Wood is drawn as smooth tapering strokes, leaves as soft clumps ----
+const RAMP={pine:["#192f2e","#355141","#507450","#6a9060","#84aa7b","#aed89b"]};
+const POTS=[["#5c2a1e","#8a3f2a","#a9583a","#c06a45","#d98a62"],["#1f2b33","#2d4353","#3f5f7c","#517397","#7ba6cf"],["#39454f","#56686f","#6f868d","#829da2","#b3c2c0"],["#221310","#3f2620","#54312a","#633e35","#8d6240"],["#857767","#a89a86","#c6b698","#dbcaaa","#f5e9d2"]];
+const GROUND=['#2e1d17','#432b22','#5a3a2c'],MOSS=['#3f5f43','#507450','#6a9060','#84aa7b'];
 function hsh(x,y){let h=(x*374761393+y*668265263)|0;h=Math.imul(h^h>>>13,1274126177);return(h^h>>>16)>>>0}
+function rgbOf(h){return[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]}
+function blur(m,r){const o=new Float32Array(W*W);
+ for(let y=0;y<W;y++)for(let x=0;x<W;x++){let s=0,ws=0;
+  for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){const w=(r+1-Math.abs(dx))*(r+1-Math.abs(dy)),X=x+dx,Y=y+dy;ws+=w;if(X>=0&&Y>=0&&X<W&&Y<W)s+=w*m[Y*W+X]}
+  o[y*W+x]=s/ws}
+ return o}
+function bil(m,u,v){
+ const x0=Math.floor(u),y0=Math.floor(v),fx=u-x0,fy=v-y0,g=(x,y)=>x<0||y<0||x>=W||y>=W?0:m[y*W+x];
+ return g(x0,y0)*(1-fx)*(1-fy)+g(x0+1,y0)*fx*(1-fy)+g(x0,y0+1)*(1-fx)*fy+g(x0+1,y0+1)*fx*fy}
+// The tree's skeleton as smoothed, tapering line segments
+function strokes(t,k){
+ const N=t.nodes,n=N.length,ok=i=>!N[i].dead&&N[i].k==='w'&&!N[i].bark;
+ const par=new Int32Array(n).fill(-1),main=new Int32Array(n).fill(-1),cnt=new Int32Array(n);
+ for(let i=n-1;i>=0;i--){if(!ok(i))continue;cnt[i]++;let p=N[i].p;while(p>=0&&N[p].bark)p=N[p].p;par[i]=p;if(p>=0){cnt[p]+=cnt[i];if(main[p]<0||cnt[i]>cnt[main[p]])main[p]=i}}
+ let X=new Float32Array(n),Y=new Float32Array(n),R=new Float32Array(n);
+ for(let i=0;i<n;i++){X[i]=(N[i].x+.5)*k;Y[i]=(N[i].y+.5)*k;R[i]=N[i].th+1}
+ for(let it=0;it<10;it++){const x=X.slice(),y=Y.slice(),r=R.slice();
+  for(let i=1;i<n;i++){const p=par[i],m=main[i];if(p<0||!ok(i))continue;
+   const q=main[p]===i?.25:.08,e=m<0?i:m;
+   if(m>=0&&it<7){x[i]=.5*X[i]+.25*(X[p]+X[m]);y[i]=.5*Y[i]+.25*(Y[p]+Y[m])}
+   r[i]=(1-q-.25)*R[i]+q*R[p]+.25*R[e]}
+  X=x;Y=y;R=r}
+ const S=new Float32Array(n),out=[],base=Y[0];
+ for(let i=0;i<n;i++){if(!ok(i))continue;
+  R[i]=Math.max(.36,R[i]*.47)*k*(cnt[i]<4?.6+.1*cnt[i]:1)*(N[i].o===0?1+.4*Math.exp((Y[i]-base)/(2*k)):1);
+  const p=par[i];if(p<0)continue;
+  S[i]=S[p]+Math.hypot(X[i]-X[p],Y[i]-Y[p]);
+  out.push([X[p],Y[p],main[p]===i?R[p]:Math.min(R[p],R[i]*1.5),X[i],Y[i],R[i],S[p],S[i]])}
+ // surface roots gripping the soil once the trunk has some age
+ const w=R[0];
+ if(w>1.5*k)for(const[s,l,d]of[[-1,1.5,.5],[1,1.35,.7],[-1,.75,1.1],[1,.7,1.2]]){
+  const x1=X[0]+s*w*.55,x2=X[0]+s*(w*l+k*1.3);
+  out.push([X[0]+s*w*.15,base-k*1.5,w*.45,x1,base-k*.9,w*.38,0,9],[x1,base-k*.9,w*.38,x2,base-k*.55+d,k*.3,9,20])}
+ return out}
 function drawPretty(t,cv){
- const G=128,S=cv.width/G,ctx=cv.getContext('2d'),N=t.nodes,B=PAL.bark,ramp=RAMP[t.P.col]||RAMP.pine;
- const col=new Array(G*G).fill(null),leafM=new Uint8Array(G*G),woodM=new Uint8Array(G*G),solid=new Uint8Array(G*G),wu=new Float32Array(G*G),wr=new Float32Array(G*G),wd=new Float32Array(G*G),wv=new Uint8Array(G*G);
- const set=(x,y,c)=>{col[y*G+x]=c;solid[y*G+x]=1};
- const pot=POTS[t.seed%POTS.length],moss=['#507450','#6a9060','#84aa7b'];
- for(let y=109;y<=111;y++)for(let x=32;x<=95;x++){const h=hsh(x,y)%7;set(x,y,y===109&&h<3?moss[h]:y===110&&h<2?moss[h]:PAL.soil)}
- for(let y=112;y<=114;y++)for(let x=28;x<=99;x++)set(x,y,y===112?pot[2]:x===28||x===99?pot[0]:pot[1]);
- for(let y=115;y<=121;y++)for(let x=31;x<=96;x++)set(x,y,x<=33?pot[2]:x>=93||y===121?pot[0]:pot[1]);
- for(let y=122;y<=123;y++)for(let x=35;x<=92;x++)set(x,y,pot[0]);
- for(const x0 of[40,79])for(let y=124;y<=125;y++)for(let x=x0;x<x0+9;x++)set(x,y,pot[0]);
- // Pretty view follows the real 64x64 tree: every model pixel becomes a 2x2 block, then edges are rounded and shaded.
- const isLeaf=(x,y)=>{const q=at(t,x,y);return q>=0&&N[q].k==='l'};
- const blk=(m,x,y)=>{for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++){const X=2*x+dx,Y=2*y+dy;if(X>=0&&X<G&&Y>=0&&Y<112)m[Y*G+X]=1}};
- for(const n of N){
-  if(n.dead)continue;
-  if(n.k==='l'){blk(leafM,n.x,n.y);continue}
-  blk(woodM,n.x,n.y);
-  // join diagonal steps so branches read as continuous strokes
-  if(n.p>=0){const p=N[n.p];if(Math.abs(p.x-n.x)===1&&Math.abs(p.y-n.y)===1){const X=2*Math.max(p.x,n.x),Y=2*Math.max(p.y,n.y);
-   for(const[dx,dy]of[[-1,-1],[0,-1],[-1,0],[0,0]]){const x=X+dx,y=Y+dy;if((p.x<n.x)===(p.y<n.y)?(dx===dy):(dx!==dy))if(x>=0&&y>=0&&y<112)woodM[y*G+x]=1}}}
-  // same rule as the Leaves view: wood running through a leaf pad is covered by it
-  let c=0;for(const[dx,dy]of N8)if(isLeaf(n.x+dx,n.y+dy))c++;
-  if(c>=4)blk(leafM,n.x,n.y)}
- // round off leaf pads: fill inner notches, shave lone outer corners
- {const m=leafM.slice();for(let y=1;y<111;y++)for(let x=1;x<G-1;x++){const k=y*G+x;let c=0;for(const[dx,dy]of N8)c+=m[k+dy*G+dx];
-  if(!m[k]&&c>=6)leafM[k]=1;else if(m[k]&&c<=3&&!woodM[k]){let o=0;for(const[dx,dy]of N4)o+=m[k+dy*G+dx];if(o<=2&&c===3)leafM[k]=0}}}
- // soft field used only for leaf light and shade
- const F=new Float32Array(G*G),R=3.4;
- for(const n of N){if(n.dead||n.k!=='l')continue;const X=2*n.x+1,Y=2*n.y+1;
-  for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const x=X+dx,y=Y+dy,d=dx*dx+dy*dy;if(d<R*R&&x>=0&&x<G&&y>=0&&y<108)F[y*G+x]+=R*R-d}}
- // wood light: lit from the upper left, shadowed on the lower right, width decides twig or trunk tones
- for(let y=0;y<112;y++)for(let x=0;x<G;x++){const k=y*G+x;if(!woodM[k])continue;
-  let l=0,r=0;while(l<6&&x-l-1>=0&&woodM[k-l-1])l++;while(r<6&&x+r+1<G&&woodM[k+r+1])r++;
-  const w=l+r+1,up=y>0&&!woodM[k-G];
-  wr[k]=w;wu[k]=w<=3?(l===0||up?1:-.2):(l<=0?.9:l===1?.4:r===0?-1:r===1?-.6:(r-l)/(w)*.6);if(up&&w>3)wu[k]=Math.max(wu[k],.3);
-  let a=0,b2=0;while(a<4&&y-a-1>=0&&woodM[k-(a+1)*G])a++;while(b2<4&&y+b2+1<112&&woodM[k+(b2+1)*G])b2++;wv[k]=a+b2>=w?1:0}
- for(let y=0;y<112;y++)for(let x=0;x<G;x++){
-  const k=y*G+x;
-  if(leafM[k]){
-   let a=0,b=0;while(a<4&&y-a-1>=0&&leafM[k-(a+1)*G])a++;while(b<3&&leafM[k+(b+1)*G])b++;
-   const h=hsh(x,y),g=((F[k+G]-F[k-G])+.6*(F[k+1]-F[k-1]))/(F[k]+6);
-   let i=a===0?5:b===0?0:g>.55?5:g>.2?4:g>-.15?(h%5===0?2:3):g>-.5?1:0;
-   if(a===1&&i<4)i=4;
-   if(t.P.col==='cherry'&&i>=2&&h%9===0)i=5;
-   set(x,y,ramp[i])}
-  else if(woodM[k]){
-   // light from upper left; bark streaks run along the branch
-   const u=wu[k]+((hsh(x,y)%7)-3)*.025,h=wv[k]?hsh(x,(y/3)|0):hsh((x/3)|0,y);
-   let c;
-   if(wr[k]<=3)c=u>.5?B[4]:B[2];
-   else if(u>.5)c=h%6===0?B[3]:B[4];
-   else if(u>.12)c=h%4===0?B[2]:B[3];
-   else if(u>-.35)c=h%4===0?B[1]:h%7===0?B[3]:B[2];
-   else c=h%5===0?B[1]:B[0];
-   set(x,y,c)}}
- const seen=new Uint8Array(G*G),qu=[];
- for(let x=0;x<G;x++)for(const y of[0,G-1])qu.push(y*G+x);for(let y=0;y<G;y++)for(const x of[0,G-1])qu.push(y*G+x);
- while(qu.length){const k=qu.pop();if(seen[k]||solid[k])continue;seen[k]=1;const x=k%G,y=(k/G)|0;
-  if(x>0)qu.push(k-1);if(x<G-1)qu.push(k+1);if(y>0)qu.push(k-G);if(y<G-1)qu.push(k+G)}
- // Enclosed gaps: only fill tiny pinholes with shade; bigger gaps stay open paper with an outline
- for(let s=0;s<G*G;s++){if(seen[s]||solid[s])continue;
-  const reg=[],st=[s];seen[s]=1;
-  while(st.length){const k=st.pop();reg.push(k);const x=k%G,y=(k/G)|0;
-   for(const j of[x>0?k-1:-1,x<G-1?k+1:-1,y>0?k-G:-1,y<G-1?k+G:-1])if(j>=0&&!seen[j]&&!solid[j]){seen[j]=1;st.push(j)}}
-  if(reg.length<=4)for(const k of reg)col[k]=ramp[1]}
- ctx.fillStyle=PAL.paper;ctx.fillRect(0,0,cv.width,cv.height);
- ctx.fillStyle='#dbcaaa';ctx.fillRect(30*S,126*S,68*S,2*S);
- for(let k=0;k<G*G;k++){
-  const x=k%G,y=(k/G)|0;let c=col[k];
-  if(!c){
-   if((x>0&&solid[k-1])||(x<G-1&&solid[k+1])||(y>0&&solid[k-G])||(y<G-1&&solid[k+G]))c=PAL.ol}
-  if(c){ctx.fillStyle=c;ctx.fillRect(x*S,y*S,S,S)}}}
-
-
-// ---- High-resolution views: Fine (4 px per tree pixel) and Sprites (8 px per tree pixel) ----
-const RGBC={};function rgbOf(h){return RGBC[h]||(RGBC[h]=[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)])}
-// Sprites: 1 = darkest, 2 = mid, 3 = light, 4 = highlight. Stamped centred on each leaf pixel.
-const SPR={
- blossom:[[
-  "...343...",
-  "..34443..",
-  ".3344433.",
-  "34432443.",
-  ".3421243.",
-  "34432443.",
-  ".3344433.",
-  "..33.33..",
-  "........."],[
-  "..3...3..",
-  ".343.343.",
-  ".3443443.",
-  "..32123..",
-  ".3442443.",
-  "3443.3443",
-  ".33...33.",
-  ".........",
-  "........."]],
- leaf:[[
-  "....3....",
-  "...343...",
-  ".3.343.3.",
-  ".3334333.",
-  "..33433..",
-  ".2233322.",
-  "...232...",
-  "....2....",
-  "....1...."],[
-  "...3.3...",
-  "..34343..",
-  ".3343433.",
-  "..33433..",
-  ".233.332.",
-  "..2232...",
-  "...22....",
-  "...1.....",
-  "........."]],
- needle:[[
-  ".3..3..3.",
-  ".34.3.43.",
-  "..34343..",
-  "3.34443.3",
-  ".3344433.",
-  "..23432..",
-  ".2223222.",
-  "..22122..",
-  "....1...."],[
-  "..3...3..",
-  "3.34.43.3",
-  ".334443..",
-  "..34443.3",
-  ".233433..",
-  "2.22322.2",
-  ".222122..",
-  "...2.1...",
-  "........."]],
- round:[[
-  "...333...",
-  "..34443..",
-  ".3444443.",
-  ".3444433.",
-  ".3344332.",
-  "..33322..",
-  "...222...",
-  "....1....",
-  "........."],[
-  "..333....",
-  ".34443.3.",
-  ".344433..",
-  ".3343343.",
-  "..324443.",
-  "..234433.",
-  "...2332..",
-  "....22...",
-  "....1...."]]};
-const SPRKIND={pine:'needle',maple:'leaf',cherry:'blossom',gold:'round'};
-function potLayer(t){
- const G=128,c=new Array(G*G).fill(null),set=(x,y,v)=>{c[y*G+x]=v};
- const pot=POTS[t.seed%POTS.length],moss=['#507450','#6a9060','#84aa7b'];
- for(let y=109;y<=111;y++)for(let x=32;x<=95;x++){const h=hsh(x,y)%7;set(x,y,y===109&&h<3?moss[h]:y===110&&h<2?moss[h]:PAL.soil)}
- for(let y=112;y<=114;y++)for(let x=28;x<=99;x++)set(x,y,y===112?pot[2]:x===28||x===99?pot[0]:pot[1]);
- for(let y=115;y<=121;y++)for(let x=31;x<=96;x++)set(x,y,x<=33?pot[2]:x>=93||y===121?pot[0]:pot[1]);
- for(let y=122;y<=123;y++)for(let x=35;x<=92;x++)set(x,y,pot[0]);
- for(const x0 of[40,79])for(let y=124;y<=125;y++)for(let x=x0;x<x0+9;x++)set(x,y,pot[0]);
- return c}
-function treeMasks(t){
- const N=t.nodes,leaf=new Float32Array(W*W),wood=new Float32Array(W*W);
- const isL=(x,y)=>{const q=at(t,x,y);return q>=0&&N[q].k==='l'};
+ const k=4,G=W*k,N=t.nodes,B=["#2c1713","#4a2c25","#66412f","#82593a","#a07a4b","#c49a66"],ramp=RAMP.pine;
+ const col=new Array(G*G).fill(null),kind=new Uint8Array(G*G),set=(x,y,c,q)=>{const i=y*G+x;col[i]=c;kind[i]=q};
+ const dith=(x,y)=>((x+y)&1?.5:-.5);
+ // pot: a shallow tray with a rolled lip, rounded ends and short feet
+ const pot=POTS[t.seed%POTS.length],cx=128;
+ const tone=(f,x,y)=>pot[Math.max(0,Math.min(4,Math.round(f+dith(x,y)*.5)))];
+ for(let y=230;y<=246;y++){const v=(y-230)/16,hw=69-v*5-(v>.8?(v-.8)*(v-.8)*90:0);
+  for(let x=Math.ceil(cx-hw);x<cx+hw;x++){const u=(x+.5-cx)/hw;set(x,y,tone(y<232?.7-u*.4:2.7-u*1.1-v*1.1-(u>.9?1:0)+(u<-.86&&u>-.95?1:0),x,y),3)}}
+ for(let y=222;y<=229;y++){const v=(y-222)/7,hw=74-(v<.15||v>.9?1:0);
+  for(let x=Math.ceil(cx-hw);x<cx+hw;x++){const u=(x+.5-cx)/hw;set(x,y,tone(v<.16?4-(u>.6?1:0):3.2-u*.8-v*1.7,x,y),3)}}
+ for(const f of[-46,46])for(let y=247;y<=251;y++){const hw=10-(y-247)*.6;for(let x=Math.ceil(cx+f-hw);x<cx+f+hw;x++)set(x,y,pot[y<249?1:0],3)}
+ // soil: a low mound with patches of moss
+ for(let x=cx-66;x<cx+66;x++){const u=(x+.5-cx)/66,top=Math.round(221-4.6*Math.sqrt(1-u*u)+((hsh(x>>2,t.seed)%3)-1)*.4);
+  const m=Math.sin(x*.11+t.seed)+Math.sin(x*.047+t.seed*1.7);
+  for(let y=top;y<222;y++){const h=hsh(x>>1,y)%12,d=y-top;
+   set(x,y,m>.25&&d<(m>.9?4:3)?MOSS[Math.max(0,Math.min(3,(d===0?3:d===1?2:1)-(h<3?1:0)-(u>.5?1:0)))]:GROUND[h===0?2:h<4?0:1],4)}}
+ // ---- wood ----
+ const sc=new Float32Array(G*G),nx=new Float32Array(G*G),ny=new Float32Array(G*G),lat=new Float32Array(G*G),arc=new Float32Array(G*G),rad=new Float32Array(G*G),yMax=221;
+ for(const[ax,ay,ar,bx,by,br,s0,s1]of strokes(t,k)){
+  const q=Math.max(ar,br)+1,dx=bx-ax,dy=by-ay,L=dx*dx+dy*dy||1e-6,ln=Math.sqrt(L);
+  for(let y=Math.max(0,Math.floor(Math.min(ay,by)-q));y<=Math.min(yMax,Math.max(ay,by)+q);y++)for(let x=Math.max(0,Math.floor(Math.min(ax,bx)-q));x<=Math.min(G-1,Math.max(ax,bx)+q);x++){
+   const px=x+.5-ax,py=y+.5-ay,f=Math.max(0,Math.min(1,(px*dx+py*dy)/L)),r=ar+(br-ar)*f,ex=px-f*dx,ey=py-f*dy,d=Math.hypot(ex,ey),i=y*G+x;
+   if(d<r&&r-d>sc[i]){sc[i]=r-d;nx[i]=ex/r;ny[i]=ey/r;lat[i]=(dx*py-dy*px)/ln;arc[i]=s0+(s1-s0)*f;rad[i]=r}}}
+ // ---- leaves: one mask, broken into clumps ----
+ const leaf=new Float32Array(W*W),isL=(x,y)=>{const q=at(t,x,y);return q>=0&&N[q].k==='l'};
  for(const n of N){if(n.dead)continue;
   if(n.k==='l'){leaf[n.y*W+n.x]=1;continue}
-  let c=0;for(const[dx,dy]of N8)if(isL(n.x+dx,n.y+dy))c++;
-  if(c>=4)leaf[n.y*W+n.x]=1;else wood[n.y*W+n.x]=1}
- const blur=(m,r)=>{const o=new Float32Array(W*W);
-  for(let y=0;y<W;y++)for(let x=0;x<W;x++){let s=0,ws=0;
-   for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){const w=(r+1-Math.abs(dx))*(r+1-Math.abs(dy));ws+=w;const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<W&&Y<W)s+=w*m[Y*W+X]}
-   o[y*W+x]=s/ws}return o};
- return{leaf,wood,lb:blur(leaf,1),F:blur(leaf,2)}}
-function bil(m,u,v){
- const x0=Math.floor(u),y0=Math.floor(v),fx=u-x0,fy=v-y0;
- const g=(x,y)=>x<0||y<0||x>=W||y>=W?0:m[y*W+x];
- return g(x0,y0)*(1-fx)*(1-fy)+g(x0+1,y0)*fx*(1-fy)+g(x0,y0+1)*(1-fx)*fy+g(x0+1,y0+1)*fx*fy}
-function drawHi(t,cv,k,spr){
- const G=W*k,h2=k/2,B=PAL.bark,ramp=RAMP[t.P.col]||RAMP.pine,M=treeMasks(t);
- const col=new Array(G*G).fill(null),solid=new Uint8Array(G*G),Lm=new Uint8Array(G*G),Wm=new Uint8Array(G*G);
- const set=(i,c)=>{col[i]=c;solid[i]=1};
- // pot and soil, upscaled from the 128 layout; soil gets finer grit
- const pot=potLayer(t);
- for(let y=0;y<G;y++)for(let x=0;x<G;x++){const c=pot[((y/h2)|0)*128+((x/h2)|0)];if(!c)continue;
-  let cc=c;if(c===PAL.soil){const h=hsh(x>>1,y>>1)%17;cc=h===0?'#5a3a2c':h===1?'#2e1d17':c}
-  set(y*G+x,cc)}
- // tree shape: smooth version of the exact 64x64 tree (leaves win over wood)
- const yMax=112*h2;
- for(let y=0;y<yMax;y++)for(let x=0;x<G;x++){
-  const u=(x+.5)/k-.5,v=(y+.5)/k-.5;
-  if(.5*bil(M.leaf,u,v)+.5*bil(M.lb,u,v)>.4)Lm[y*G+x]=1;
-  else if(bil(M.wood,u,v)>.42)Wm[y*G+x]=1}
- const Fk=new Float32Array(G*G),R=1.7*k,R2=R*R,RI=Math.ceil(R);
- for(let y=0;y<W;y++)for(let x=0;x<W;x++){if(!M.leaf[y*W+x])continue;const X=x*k+h2,Y=y*k+h2;
-  for(let dy=-RI;dy<=RI;dy++)for(let dx=-RI;dx<=RI;dx++){const d=dx*dx+dy*dy,xx=X+dx,yy=Y+dy;if(d<R2&&xx>=0&&yy>=0&&xx<G&&yy<yMax)Fk[yy*G+xx]+=(R2-d)/R2}}
- const run=(m,i,d,max)=>{let n=0,j=i+d;while(n<max&&j>=0&&j<G*G&&m[j]){n++;j+=d}return n};
- // bark: cross-section lighting (lit upper-left), grain running along the branch
- for(let y=0;y<yMax;y++)for(let x=0;x<G;x++){const i=y*G+x;if(!Wm[i]||Lm[i])continue;
-  const l=x>0?Math.min(run(Wm,i,-1,4*k),x):0,r=Math.min(run(Wm,i,1,4*k),G-1-x),a=run(Wm,i,-G,4*k),b=run(Wm,i,G,4*k);
-  const w=l+r+1,hh=a+b+1,vert=w<=hh;
-  const f=vert?l/Math.max(1,w-1):a/Math.max(1,hh-1),thin=Math.min(w,hh)<=k+1;
-  const gl=Math.max(2,k*.75),gr=vert?hsh(x>>(k>4?1:0),(y/gl)|0):hsh((x/gl)|0,y>>(k>4?1:0));
-  let c=f<.18?4:f<.38?3:f<.72?2:f<.88?1:0;
-  if(c===2){if(gr%4===0)c=1;else if(gr%7===0)c=3}else if(c===3&&gr%6===0)c=4;
-  if(thin)c=f<.5?(c>=3?4:3):(c<=1?1:2);
-  if(spr&&!thin&&hsh(x>>2,y>>2)%61===0)c=0; // occasional knot
-  set(i,B[c])}
- const Fg=i=>{const d=k;if(i<d*G||i+d*G>=G*G)return 0;return((Fk[i+d*G]-Fk[i-d*G])+.6*(Fk[i+d]-Fk[i-d]))/(Fk[i]+1.5)};
- if(!spr){
-  // Fine: shaded pads with small leaf clusters
-  for(let y=0;y<yMax;y++)for(let x=0;x<G;x++){const i=y*G+x;if(!Lm[i])continue;
-   const a=run(Lm,i,-G,k),b=run(Lm,i,G,k),g=Fg(i),h=hsh(x>>1,y>>1);
-   let c=a<h2?5:b<h2?0:a<k?4:b<k?1:g>.55?5:g>.2?4:g>-.15?(h%5===0?2:3):g>-.5?1:0;
-   if(a>=k&&b>=h2){if(h%9===0&&c<5)c++;else if(h%13===0&&c>0)c--}
-   if(t.P.col==='cherry'&&c>=2&&hsh(x,y)%11===0)c=5;
-   set(i,ramp[c])}
- }else{
-  // Sprites: dark underlay, then one leaf/blossom sprite per leaf pixel, lit ones drawn last
-  for(let y=0;y<yMax;y++)for(let x=0;x<G;x++){const i=y*G+x;if(!Lm[i])continue;set(i,ramp[run(Lm,i,G,k)<h2?0:1])}
-  const kind=SPR[SPRKIND[t.P.col]]||SPR.needle,cells=[];
-  for(let y=0;y<W;y++)for(let x=0;x<W;x++){if(!M.leaf[y*W+x])continue;
-   const up=y>0&&M.leaf[(y-1)*W+x],dn=y<W-1&&M.leaf[(y+1)*W+x],g=Fg((y*k+h2)*G+x*k+h2);
-   const L=!up?1:!dn?-1:g>.2?1:g>-.2?0:-1;cells.push({x,y,L})}
-  cells.sort((p,q)=>p.L-q.L||p.y-q.y);
-  for(const{x,y,L}of cells){const h=hsh(x*7+3,y*5+1),sp=kind[h%kind.length],fl=(h>>3)&1;
-   const ox=x*k+h2-4+((h>>5)%3-1),oy=y*k+h2-4+((h>>7)%3-1);
-   for(let j=0;j<9;j++)for(let q=0;q<9;q++){const ch=sp[j][fl?8-q:q];if(ch==='.')continue;
-    const X=ox+q,Y=oy+j;if(X<0||Y<0||X>=G||Y>=yMax)continue;
-    const d={'1':0,'2':2,'3':3,'4':4}[ch];let c=Math.max(0,Math.min(5,d+L));
-    if(t.P.col==='cherry'&&ch==='4'&&L>=0)c=5;
-    set(Y*G+X,ramp[c])}}
- }
- // small enclosed pinholes get shade; bigger gaps stay open
- const seen=new Uint8Array(G*G),st=[];
- for(let x=0;x<G;x++){st.push(x,(G-1)*G+x)}for(let y=0;y<G;y++){st.push(y*G,y*G+G-1)}
- while(st.length){const i=st.pop();if(seen[i]||solid[i])continue;seen[i]=1;const x=i%G,y=(i/G)|0;
-  if(x>0)st.push(i-1);if(x<G-1)st.push(i+1);if(y>0)st.push(i-G);if(y<G-1)st.push(i+G)}
- const lim=4*h2*h2;
- for(let s=0;s<G*G;s++){if(seen[s]||solid[s])continue;const reg=[],q=[s];seen[s]=1;
-  while(q.length){const i=q.pop();reg.push(i);const x=i%G,y=(i/G)|0;
-   for(const j of[x>0?i-1:-1,x<G-1?i+1:-1,y>0?i-G:-1,y<G-1?i+G:-1])if(j>=0&&!seen[j]&&!solid[j]){seen[j]=1;q.push(j)}}
-  if(reg.length<=lim)for(const i of reg)col[i]=ramp[1]}
- // paint: paper, ground shadow, outline, shapes
- const o=spr?2:1,img=new ImageData(G,G),dd=img.data,paper=rgbOf(PAL.paper),sh=rgbOf('#dbcaaa'),ol=rgbOf(PAL.ol);
+  let c=0;for(const[dx,dy]of N8)if(isL(n.x+dx,n.y+dy))c++;if(c>=4)leaf[n.y*W+n.x]=1}
+ const lb=blur(leaf,1),wide=blur(leaf,3),clumps=[];
+ for(let y=0;y<W;y++)for(let x=0;x<W;x++){if(!leaf[y*W+x])continue;const h=hsh(x*3+1,y*5+2);let best=true;
+  for(let dy=-1;dy<=1&&best;dy++)for(let dx=-2;dx<=2;dx++){const X=x+dx,Y=y+dy;if((dx||dy)&&X>=0&&Y>=0&&X<W&&Y<W&&leaf[Y*W+X]&&hsh(X*3+1,Y*5+2)>h){best=false;break}}
+  if(best)clumps.push([(x+.5)*k+(h>>4)%3-1,(y+.5)*k+(h>>7)%3-1,8+(h>>9)%4])}
+ const cs=new Float32Array(G*G).fill(-9),cn=new Float32Array(G*G);
+ for(const[X,Y,r]of clumps){const ry=r*.72;
+  for(let y=Math.max(0,Math.floor(Y-ry-2));y<=Math.min(yMax,Y+ry+2);y++)for(let x=Math.max(0,Math.floor(X-r-2));x<=Math.min(G-1,X+r+2);x++){
+   const u=(x+.5-X)/r,v=(y+.5-Y)/ry,d=1-Math.sqrt(u*u+v*v),i=y*G+x;if(d>cs[i]){cs[i]=d;cn[i]=-(u*.45+v*.9)}}}
+ const Lm=new Uint8Array(G*G);
+ for(let y=0;y<216;y++)for(let x=0;x<G;x++){const u=(x+.5)/k-.5,v=(y+.5)/k-.5,i=y*G+x,f=.45*bil(leaf,u,v)+.55*bil(lb,u,v);
+  if(f>.46-.24*Math.max(-.5,Math.min(.6,cs[i])))Lm[i]=1}
+ for(let y=0;y<=yMax;y++)for(let x=0;x<G;x++){const i=y*G+x;
+  if(Lm[i]){
+   const u=(x+.5)/k-.5,v=(y+.5)/k-.5,pad=(bil(wide,u+.5,v+2)-bil(wide,u-.5,v-2)),c=cs[i]>-9?cn[i]:0;
+   let q=2.35+pad*3.1+c*1.35-(cs[i]<.12?.5:0);
+   const h=hsh(x>>1,y);if(h%7===0)q+=.6;else if(h%9===0)q-=.6;
+   if(y>0&&!Lm[i-G])q+=.8;if(!Lm[i+G])q-=1;
+   set(x,y,ramp[Math.max(0,Math.min(5,Math.round(q)))],2)}
+  else if(sc[i]>0){
+   const z=Math.sqrt(Math.max(0,1-nx[i]*nx[i]-ny[i]*ny[i])),r=rad[i];
+   let q=1.5+z*1.35-(nx[i]*1.5+ny[i]*1.15);
+   if(r>2.6){ // bark ridges run along the wood and wander a little
+    const g=hsh(Math.floor((lat[i]+Math.sin(arc[i]*.16)*1.1+40)/1.5),Math.floor(arc[i]/8+lat[i]*.2))%8;q+=g<2?-.85:g===2?.6:0}
+   let sh=0;for(let d=1;d<=7;d++)if(y>=d&&Lm[i-d*G]){sh=d<4?1.2:.6;break}
+   if(y>214)q-=.5;
+   set(x,y,B[Math.max(0,Math.min(5,Math.round(q-sh)))],1)}}
+ // paint, with a thin outline tinted to match whatever it surrounds
+ const img=new ImageData(G,G),dd=img.data,paper=rgbOf(PAL.paper),sh=rgbOf('#dfcfae'),edge=[null,rgbOf('#26120e'),rgbOf('#14272a'),rgbOf(PAL.ol),rgbOf('#26120e')],memo={};
  for(let y=0;y<G;y++)for(let x=0;x<G;x++){const i=y*G+x;let c;
-  if(col[i])c=rgbOf(col[i]);
-  else{let near=false;
-   for(let dy=-o;dy<=o&&!near;dy++)for(let dx=-o;dx<=o;dx++){if(Math.abs(dx)+Math.abs(dy)>o)continue;const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<G&&Y<G&&solid[Y*G+X]){near=true;break}}
-   c=near?ol:(y>=126*h2&&x>=30*h2&&x<98*h2)?sh:paper}
+  if(col[i])c=memo[col[i]]||(memo[col[i]]=rgbOf(col[i]));
+  else{const q=Math.max(x>0?kind[i-1]:0,x<G-1?kind[i+1]:0,y>0?kind[i-G]:0,y<G-1?kind[i+G]:0),e=(x+.5-cx)/88,f=(y-251)/4;
+   c=q?edge[q]:e*e+f*f<1?sh:paper}
   dd[i*4]=c[0];dd[i*4+1]=c[1];dd[i*4+2]=c[2];dd[i*4+3]=255}
  const off=document.createElement('canvas');off.width=off.height=G;off.getContext('2d').putImageData(img,0,0);
  const ctx=cv.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.drawImage(off,0,0,cv.width,cv.height)}
@@ -742,7 +602,7 @@ let T,hist=[],tool='b',view='g',dirty=false;
 const say=s=>{$('msg').textContent=s};
 function render(){
  const cv=$('cv');
- if(view==='p')drawPretty(T,cv);else if(view==='f')drawHi(T,cv,4,false);else if(view==='s')drawHi(T,cv,8,true);else draw(T,cv,true,view==='b');
+ if(view==='p')drawPretty(T,cv);else draw(T,cv,true,view==='b');
  $('age').textContent='Age '+Math.ceil(T.cycle/GROW); // one per Grow press
  $('undo').disabled=!hist.length;
  $('save').textContent=dirty?'Save':'Saved';}
@@ -758,9 +618,9 @@ $('save').onclick=()=>{
 $('new').onclick=()=>{if(dirty&&!confirm('Start a new tree? Changes since your last save will be lost.'))return;newTree()};
 const TIP={b:'Branch cut: tap a branch to cut it and everything beyond it.',l:'Leaf trim: tap leaves to thin them. Branches stay.'};
 function setTool(m){tool=m;$('toolB').setAttribute('aria-pressed',m==='b');$('toolL').setAttribute('aria-pressed',m==='l');say(TIP[m])}
-function setView(v){view=v;for(const k of'gbpfs')$('view'+k.toUpperCase()).setAttribute('aria-pressed',k===v);render()}
+function setView(v){view=v;for(const k of'gbp')$('view'+k.toUpperCase()).setAttribute('aria-pressed',k===v);render()}
 $('toolB').onclick=()=>setTool('b');$('toolL').onclick=()=>setTool('l');
-for(const k of'gbpfs')$('view'+k.toUpperCase()).onclick=()=>setView(k);
+for(const k of'gbp')$('view'+k.toUpperCase()).onclick=()=>setView(k);
 $('cv').addEventListener('pointerdown',e=>{
  const r=e.currentTarget.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/r.width*W),y=Math.floor((e.clientY-r.top)/r.height*W);
  snap();const n=prune(T,x,y,tool);
