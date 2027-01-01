@@ -8,7 +8,7 @@ A cozy, one-thumb portrait phone game about growing and pruning a pixel-art bons
 
 ## 🌱 [Play the sandbox](https://heeyray.github.io/Pixel_bonsai/Pixel_Bonsai_sandbox.html)
 
-The simple, instant-grow version: tap **Grow** for 7 cycles of growth, prune with **Branch cut** or **Leaf trim**, switch between the Leaves, Branches, Pretty, Fine and Sprites views, **Undo**, and **Save** one tree on your device. No timers, coins or shop. It has its own newer growth engine: branches curve, keep their distance from each other and stop at a natural length.
+The simple, instant-grow version: tap **Grow** for 7 cycles of growth, prune with **Branch cut** or **Leaf trim**, switch between the Leaves, Branches, Pretty, Fine and Sprites views, **Undo**, and **Save** one tree on your device. No timers, coins or shop. It has its own newer growth engine: branches curve, keep their distance from each other and stop at a natural length. Trees gain height slowly, and cutting the top makes them spread sideways instead of shooting back up.
 
 ## All versions
 
