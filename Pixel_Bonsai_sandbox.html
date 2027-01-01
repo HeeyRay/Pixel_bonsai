@@ -717,13 +717,13 @@ const say=s=>{$('msg').textContent=s};
 function render(){
  const cv=$('cv');
  if(view==='p')drawPretty(T,cv);else if(view==='f')drawHi(T,cv,4,false);else if(view==='s')drawHi(T,cv,8,true);else draw(T,cv,true,view==='b');
- $('age').textContent='Age '+T.cycle;
+ $('age').textContent='Age '+Math.ceil(T.cycle/GROW); // one per Grow press
  $('undo').disabled=!hist.length;
  $('save').textContent=dirty?'Save':'Saved';}
 function snap(){hist.push(structuredClone({...T,P:null}));if(hist.length>60)hist.shift()}
 function changed(){dirty=true;render()}
 function newTree(){T=mkTree(1+Math.floor(Math.random()*99999),P);hist=[];dirty=true;render();say('A new seed is planted. Tap Grow.')}
-$('grow').onclick=()=>{snap();for(let i=0;i<GROW;i++)grow(T);changed();say(T.buds.some(b=>b.live)||T.wounds.length?'Grew '+GROW+' cycles.':'Fully grown. Cut a branch to start new growth.')};
+$('grow').onclick=()=>{snap();for(let i=0;i<GROW;i++)grow(T);changed();say(T.buds.some(b=>b.live)||T.wounds.length?'Your tree grew.':'Fully grown. Cut a branch to start new growth.')};
 $('undo').onclick=()=>{const h=hist.pop();if(!h)return;T=h;T.P=P;changed();say('Undone.')};
 $('save').onclick=()=>{
  const ok=store.set(KEY,JSON.stringify(pack(T)));
