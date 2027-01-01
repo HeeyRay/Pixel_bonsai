@@ -214,7 +214,8 @@ function thicken(t){
  for(let i=N.length-1;i>=0;i--){const n=N[i];if(n.dead||n.k!=='w')continue;if(!n.bark)cnt[i]++;if(n.p>=0)cnt[n.p]+=cnt[i]}
  const c=[];
  for(let i=1;i<N.length;i++){const n=N[i];if(n.dead||n.k!=='w'||n.bark)continue;
-  const flare=n.o===0&&n.y>SOIL-4?1:0,v=Math.min(6,Math.sqrt(cnt[i])/3.1)+flare-(n.th+1);
+  // the trunk spreads where it meets the soil, more so as it gets heavier
+  const g=Math.min(6,Math.sqrt(cnt[i])/3.1),flare=n.o===0?g*([0,.85,.5,.25][SOIL-n.y]||0):0,v=g+flare-(n.th+1);
   // never thicker than the wood below it, so trunk and branches taper evenly
   if(n.p>0&&n.th>N[n.p].th&&!N[n.p].bark)continue;if(v>=0)c.push([v,i])}
  c.sort((a,b)=>b[0]-a[0]);
@@ -481,7 +482,7 @@ function draw(t,cv,bare){
  for(let y=1;y<SOIL;y++)for(let x=0;x<W;x++){
   break}
  for(const n of t.nodes){
-  if(n.dead||(bare&&n.k==='l'))continue;let c;
+  if(n.dead||n.p<0||(bare&&n.k==='l'))continue;let c;
   if(n.k==='w'){
    if(n.bark){const p=t.nodes[n.p];c=n.x<p.x||n.y<p.y?PAL.bark[2]:PAL.bark[1]}
    else{const a=t.cycle-n.b;c=PAL.bark[a<4?5:a<10?4:a<20?3:a<40?2:1]}}
@@ -516,6 +517,8 @@ function strokes(t,k){
  for(let i=n-1;i>=0;i--){if(!ok(i))continue;cnt[i]++;let p=N[i].p;while(p>=0&&N[p].bark)p=N[p].p;par[i]=p;if(p>=0){cnt[p]+=cnt[i];if(main[p]<0||cnt[i]>cnt[main[p]])main[p]=i}}
  let X=new Float32Array(n),Y=new Float32Array(n),R=new Float32Array(n);
  for(let i=0;i<n;i++){X[i]=(N[i].x+.5)*k;Y[i]=(N[i].y+.5)*k;R[i]=N[i].th+1}
+ // the lowest pixels take their width from the trunk just above; the flare is added smoothly below
+ {const low=[];let i=0;while(i>=0&&low.length<5){low.push(i);i=main[i]}const w=R[low[low.length-1]];for(const j of low)R[j]=w}
  for(let it=0;it<10;it++){const x=X.slice(),y=Y.slice(),r=R.slice();
   for(let i=1;i<n;i++){const p=par[i],m=main[i];if(p<0||!ok(i))continue;
    const q=main[p]===i?.25:.08,e=m<0?i:m;
@@ -524,15 +527,15 @@ function strokes(t,k){
   X=x;Y=y;R=r}
  const S=new Float32Array(n),out=[],base=Y[0];
  for(let i=0;i<n;i++){if(!ok(i))continue;
-  R[i]=Math.max(.36,R[i]*.47)*k*(cnt[i]<4?.6+.1*cnt[i]:1)*(N[i].o===0?1+.4*Math.exp((Y[i]-base)/(2*k)):1);
+  R[i]=Math.max(.36,R[i]*.47)*k*(cnt[i]<4?.6+.1*cnt[i]:1)*(N[i].o===0?1+.28*Math.exp((Y[i]-base)/(7*k))+.75*Math.exp((Y[i]-base)/(1.5*k)):1);
   const p=par[i];if(p<0)continue;
   S[i]=S[p]+Math.hypot(X[i]-X[p],Y[i]-Y[p]);
   out.push([X[p],Y[p],main[p]===i?R[p]:Math.min(R[p],R[i]*1.5),X[i],Y[i],R[i],S[p],S[i]])}
  // surface roots gripping the soil once the trunk has some age
  const w=R[0];
- if(w>1.5*k)for(const[s,l,d]of[[-1,1.5,.5],[1,1.35,.7],[-1,.75,1.1],[1,.7,1.2]]){
-  const x1=X[0]+s*w*.55,x2=X[0]+s*(w*l+k*1.3);
-  out.push([X[0]+s*w*.15,base-k*1.5,w*.45,x1,base-k*.9,w*.38,0,9],[x1,base-k*.9,w*.38,x2,base-k*.55+d,k*.3,9,20])}
+ if(w>1.6*k)for(const[a,l,d]of[[-1,1.25,0],[1,1.15,.1],[-.5,.8,.5],[.55,.85,.45]]){
+  const x0=X[0]+a*w*.35,x1=X[0]+a*w*.95,x2=X[0]+Math.sign(a)*w*l+a*k*1.6,y=base-k*.35+d*k*.5;
+  out.push([x0,base-k*2,w*.3,x1,y-k*.5,w*.24,0,10],[x1,y-k*.5,w*.24,x2,y+k*.15,k*.35,10,24])}
  return out}
 function drawPretty(t,cv){
  const k=4,G=W*k,N=t.nodes,B=["#2c1713","#4a2c25","#66412f","#82593a","#a07a4b","#c49a66"],ramp=RAMP.pine;
