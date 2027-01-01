@@ -241,6 +241,13 @@ function kill(t,k){
  for(let i=k;i<N.length;i++){const n=N[i];if(n.dead)continue;if(i===k||(n.p>=0&&dead[n.p])){dead[i]=1;n.dead=true;t.cells[n.y*W+n.x]=-1;removed++}}
  t.buds=t.buds.filter(b=>!N[b.n].dead);
  return removed}
+// leaves that no longer touch the tree, directly or through other leaves, fall off
+function fall(t){
+ const N=t.nodes,ok=new Uint8Array(W*W),st=[];let c=0;
+ for(const n of N)if(!n.dead&&n.k==='w'){ok[n.y*W+n.x]=1;st.push(n)}
+ while(st.length){const n=st.pop();for(const[dx,dy]of N4){const x=n.x+dx,y=n.y+dy,q=at(t,x,y);if(q>=0&&!ok[y*W+x]){ok[y*W+x]=1;st.push(N[q])}}}
+ for(let i=1;i<N.length;i++){const n=N[i];if(!n.dead&&n.k==='l'&&!ok[n.y*W+n.x])c+=kill(t,i)}
+ return c}
 // drop dead pixels from memory so very old trees stay fast and save small
 function tidy(t){
  const map=new Int32Array(t.nodes.length).fill(-1),out=[];
@@ -267,20 +274,20 @@ function grow(t){
  for(let k=0;k<total;k++){
   if(k<2&&rnd(t)<P.thick&&thicken(t)){made++;continue}
   if(k>=total-leafN?(leaf(t)||wood(t)):(wood(t)||leaf(t)))made++}
- smooth(t);smooth(t);
+ smooth(t);smooth(t);fall(t);
  if(t.nodes.length>2500)tidy(t);
  t.last=made;return made}
 function prune(t,x,y,m){
  if(m==='l'){
   let removed=0;
   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const q=at(t,x+dx,y+dy);if(q>0&&t.nodes[q].k==='l')removed+=kill(t,q)}
-  return removed}
+  return removed?removed+fall(t):0}
  let k=-1,bd=99;
  for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const q=at(t,x+dx,y+dy);if(q>0&&t.nodes[q].k==='w'){const d=dx*dx+dy*dy;if(d<bd){bd=d;k=q}}}
  if(k>0&&t.nodes[k].bark)k=t.nodes[k].p;
  if(k<=0)return 0;
  const peak=()=>t.nodes.reduce((a,q)=>!q.dead&&q.k==='w'&&q.y<a?q.y:a,SOIL);
- const n=t.nodes[k],par=n.p,was=peak(),removed=kill(t,k),now=peak();
+ const n=t.nodes[k],par=n.p,was=peak(),removed=kill(t,k)+fall(t),now=peak();
  // taking height off sets a limit, so the tree widens instead of racing back up
  if(now-was>=3)t.top=Math.max(t.top,Math.min(now-1,SOIL-15));
  t.wounds.push({n:par,at:t.cycle+t.P.back,k:removed,o:n.o,r:n.r});
@@ -303,7 +310,7 @@ function unpack(o,P){
  t.nodes.forEach((n,i)=>{t.cells[n.y*W+n.x]=i});
  // trees saved with the taller growth: a trunk still growing stops at the new height
  if(!o.g)for(const b of t.buds)if(b.ord===0)b.left=Math.max(1,Math.min(b.left,26-(SOIL-Math.round(b.y))));
- return t}
+ fall(t);return t}
 //ENDSIM
 // The first growth engine, kept only to reopen trees saved with it
 const V1=(()=>{
@@ -591,6 +598,10 @@ function drawPretty(t,cv){
    let sh=0;for(let d=1;d<=7;d++)if(y>=d&&Lm[i-d*G]){sh=d<4?1.2:.6;break}
    if(y>214)q-=.5;
    set(x,y,B[Math.max(0,Math.min(5,Math.round(q-sh)))],1)}}
+ // smoothing can leave a speck looking detached: draw only what joins up with the pot
+ {const ok=new Uint8Array(G*G),st=[235*G+cx];ok[st[0]]=1;
+  while(st.length){const i=st.pop(),x=i%G;for(const j of[x>0?i-1:-1,x<G-1?i+1:-1,i-G,i+G])if(j>=0&&j<G*G&&col[j]&&!ok[j]){ok[j]=1;st.push(j)}}
+  for(let i=0;i<G*G;i++)if(col[i]&&!ok[i]){col[i]=null;kind[i]=0}}
  // paint, with a thin outline tinted to match whatever it surrounds
  const img=new ImageData(G,G),dd=img.data,sh=rgbOf('#dfcfae'),edge=[null,rgbOf('#26120e'),rgbOf('#14272a'),rgbOf(PAL.ol),rgbOf('#26120e')],memo={};
  for(let y=0;y<G;y++)for(let x=0;x<G;x++){const i=y*G+x;let c;
@@ -662,7 +673,7 @@ for(const k of'gbp')$('view'+k.toUpperCase()).onclick=()=>setView(k);
 $('cv').addEventListener('pointerdown',e=>{
  const cv=e.currentTarget,r=cv.getBoundingClientRect(),x=Math.floor(((e.clientX-r.left)/r.width*cv.width-cam.x)/cam.s),y=Math.floor(((e.clientY-r.top)/r.height*cv.height-cam.y)/cam.s);
  snap();const n=prune(T,x,y,tool);
- if(n){changed();say(tool==='l'?'Trimmed '+n+' leaves.':'Cut '+n+' px. Other branches will grow more.')}
+ if(n){changed();say(tool==='l'?'Trimmed '+n+(n===1?' leaf.':' leaves.'):'Cut '+n+' px. Other branches will grow more.')}
  else{hist.pop();say(tool==='l'?'No leaves there to trim.':'No branch there to cut.')}});
 addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 // open the saved tree, or plant a new one
