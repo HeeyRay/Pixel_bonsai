@@ -68,7 +68,7 @@ const PAL={paper:'#f5e9d2',dot:'#d8c8a8',ol:'#230f0c',soil:'#432b22',
 // h: trunk height, reach: longest branch, gap: clear space kept between branches, wood: branch pixels in a full-grown tree
 const PRESETS={pine:{name:'Informal pine',min:5,max:10,h:[21,26],reach:22,gap:3,wood:300,leaf:.6,back:7,thick:.6,col:'pine'}};
 const N8=[[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1],[0,1],[1,1]],N4=[[1,0],[-1,0],[0,1],[0,-1]];
-const UP=-Math.PI/2,XL=5,XR=58,YT=6,YB=SOIL-7;
+const UP=-Math.PI/2,XL=5,XR=58,YT=18,YB=SOIL-7;
 function rnd(t){let a=(t.s=(t.s+0x6D2B79F5)|0);a=Math.imul(a^a>>>15,a|1);a^=a+Math.imul(a^a>>>7,a|61);return((a^a>>>14)>>>0)/4294967296}
 function gau(t){return(rnd(t)+rnd(t)+rnd(t)-1.5)*2}
 function rr(t,a,b){return a+(b-a)*rnd(t)}
@@ -77,7 +77,7 @@ function wrap(a){while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;retu
 function addNode(t,x,y,p,k,bark,o,r){const i=t.nodes.length;t.nodes.push({x,y,p,k,b:t.cycle,d:p<0?0:t.nodes[p].d+1,th:0,bark:!!bark,dead:false,o:o||0,r:r||0});t.cells[y*W+x]=i;return i}
 function at(t,x,y){return x<0||y<0||x>=W||y>SOIL?-2:t.cells[y*W+x]}
 function mkTree(seed,P){
- const t={seed,P,s:(seed*2654435761)>>>0||1,cycle:0,nodes:[],cells:new Array(W*W).fill(-1),buds:[],wounds:[],cuts:[],last:0,H:0,top:YT,g:2};
+ const t={seed,P,s:(seed*2654435761)>>>0||1,cycle:0,nodes:[],cells:new Array(W*W).fill(-1),buds:[],wounds:[],cuts:[],last:0,H:0,top:YT,g:2,lw:0};
  t.H=Math.round(rr(t,P.h[0],P.h[1]));
  addNode(t,32,SOIL,-1,'w',false,0,t.H);
  addBud(t,0,UP,0,t.H);
@@ -97,10 +97,11 @@ function walk(t,i,j){
  const up=new Map();let a=i;for(let k=0;k<=9&&a>=0;k++){up.set(a,k);a=N[a].p}
  a=j;for(let k=0;k<=9&&a>=0;k++){if(up.has(a))return up.get(a)+k+ex;a=N[a].p}
  return 99}
-function clear(t,i,x,y,g){
+function clear(t,i,x,y,g,home){
  for(let dy=-g;dy<=g;dy++)for(let dx=-g;dx<=g;dx++){
   const d=dx*dx+dy*dy;if(!d||d>g*g+1)continue;
   const q=at(t,x+dx,y+dy);if(q<0||t.nodes[q].k!=='w')continue;
+  if(home!==undefined&&(t.nodes[q].bark||t.nodes[q].o===t.nodes[home].o)&&walk(t,home,q)<=8)continue;
   if(walk(t,i,q)>(d<=2?3:8))return false}
  return true}
 // Cycles a shoot rests between pixels: quick when young, slower as it nears its full length
@@ -123,11 +124,11 @@ function step(t,b){
   const q=t.cells[y*W+x];
   if(q>=0&&t.nodes[q].k==='w'){
    // passing out through the thickness of its own parent branch
-   if(b.s<6&&t.nodes[q].bark&&walk(t,b.n,q)<8){b.n=q;b.x=fx;b.y=fy;b.s++;return step(t,b)}
+   if(b.s<9&&t.nodes[q].bark&&walk(t,b.home===undefined?b.n:b.home,q)<10){b.n=q;b.x=fx;b.y=fy;b.s++;return step(t,b)}
    continue}
-  if(!clear(t,b.n,x,y,gap))continue;
+  if(!clear(t,b.n,x,y,gap,b.home!==undefined&&b.s<2+t.nodes[b.home].th/2?b.home:undefined))continue;
   if(q>=0)kill(t,q);
-  b.left--;b.s++;b.since++;b.x=fx;b.y=fy;b.h=head+off;b.rest=t.cycle+pace(t,b);
+  b.left--;b.s++;b.since++;b.x=fx;b.y=fy;b.h=head+off;t.lw=t.cycle;b.rest=t.cycle+pace(t,b);
   if(off){b.aim+=off*.5;b.left-=b.ord?2:0} // having to dodge shortens a branch
   b.n=addNode(t,x,y,b.n,'w',false,b.ord,Math.max(0,b.left));
   if(b.left<=0){b.live=false;if(b.ord===0)crown(t,b)}
@@ -193,8 +194,51 @@ function wood(t){
   if(!sum)return false;
   let r=rnd(t)*sum,i=0;while(i<ws.length-1&&(r-=ws[i])>0)i++;
   const b=t.buds[i];if(!ws[i])continue;
-  if(step(t,b)||(b.ord===0&&shove(t,b)&&step(t,b)))return true;b.live=false;if(b.ord===0)crown(t,b)}
+  if(step(t,b)||(b.ord===0&&shove(t,b)&&step(t,b)))return true;b.live=false;if(b.ord===0)crown(t,b);
+  else if(b.home!==undefined&&t.nodes[b.n].bark)t.buds.splice(i,1)} // never got out of the bark
  return false}
+// How far a shoot could run from here before meeting other wood or the edge
+function run(t,m,d){
+ const n=t.nodes[m],own=2+Math.ceil(n.th/2);let sum=0;
+ for(const sp of[-.3,0,.3]){let r=2;for(;r<=22;r++){const x=Math.round(n.x+Math.cos(d+sp)*r),y=Math.round(n.y+Math.sin(d+sp)*r);
+   if(x<XL||x>XR||y<t.top||y>YB)break;const q=t.cells[y*W+x];if(r>own&&q>=0&&t.nodes[q].k==='w')break}
+  sum+=r}
+ return sum/3}
+// An established tree never stops: it buds into the emptiest space, favours its lighter side,
+// lengthens old tips, and when it is full swaps an old twig for a new one
+function renew(t){
+ const N=t.nodes,ws=[];let L=0,Q=0;
+ N.forEach((n,i)=>{if(n.dead||n.k!=='w')return;if(n.x<32)L++;else if(n.x>32)Q++;if(!n.bark&&n.y<=SOIL-6)ws.push(i)});
+ if(!ws.length)return;
+ const bal=(Q-L)/(Q+L+1),lean=d=>-Math.cos(d)*bal*18-Math.max(0,-Math.sin(d)-.45)*16; // lighter side first, sideways before upwards
+ let wood=0;for(const n of N)if(!n.dead&&n.k==='w'&&!n.bark)wood++;
+ // nothing has managed to grow for a while, or the tree is full: an old twig dies back and makes room
+ const stuck=t.cycle-t.lw>7;
+ if(wood<t.P.wood&&!stuck){
+  const trunk=ws.filter(i=>N[i].o===0);const c=[];
+  for(let k=0;k<24;k++){const from=k%2&&trunk.length?trunk:ws,m=from[Math.floor(rnd(t)*from.length)],n=N[m],s=rnd(t)<.5?-1:1;if(n.o>2)continue;
+   const d=n.o===0?UP+s*rr(t,1,1.5):heading(t,m)+s*rr(t,.8,1.2),len=run(t,m,d);
+   if(len<(n.o===0?8:6))continue;
+   const v=Math.min(15,len)+lean(d)+rnd(t)*5;c.push({v,m,d,len,o:n.o+1})}
+  // or an old tip with open space ahead carries on
+  for(const b of t.buds){if(b.live||b.ord<1||b.ord>2||b.h===undefined)continue;const len=run(t,b.n,b.h);if(len<7)continue;
+   const v=len*.7+lean(b.h)+rnd(t)*5;c.push({v,b,len})}
+  c.sort((p,q)=>q.v-p.v);
+  for(const e of c.slice(0,8)){
+   let b=e.b;const was=b&&{...b};
+   if(b){b.left=Math.round(rr(t,3,Math.min(8,e.len-2)));b.live=true;b.slow=1.5}
+   else{addBud(t,e.m,e.d,e.o,Math.max(4,Math.min([0,18,8,4][e.o],e.len-2)*rr(t,.75,1)));b=t.buds[t.buds.length-1];b.home=e.m;b.slow=1.3}
+   if(step(t,b))return;
+   if(was)Object.assign(b,was);else t.buds.splice(t.buds.indexOf(b),1)}}
+ t.lw=t.cycle;
+ const size=new Int32Array(N.length),main=new Int32Array(N.length).fill(-1);
+ for(let i=N.length-1;i>0;i--){const n=N[i];if(n.dead||n.k!=='w')continue;size[i]++;size[n.p]+=size[i];if(!n.bark&&(main[n.p]<0||size[i]>size[main[n.p]]))main[n.p]=i}
+ // crowded twigs go first, which keeps the branches open
+ const tight=i=>{const n=N[i];let c=0;for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){const q=at(t,n.x+dx,n.y+dy);if(q>=0&&N[q].k==='w')c++}return c+rnd(t)*8};
+ // failing that, just the tip of an old branch
+ for(const max of[14,24,8]){let pick=-1,v=0;
+  for(const i of ws){const n=N[i];if(n.o<1||size[i]>max||t.cycle-n.b<100||(max>8&&main[n.p]===i)||(max===8&&size[i]<4))continue;const c=tight(i);if(c>v){v=c;pick=i}}
+  if(pick>0){kill(t,pick);return}}}
 // Leaves form flat clouds that sit on top of the outer twigs, with air between the layers.
 function leaf(t){
  const N=t.nodes,tips=t.buds.filter(b=>N[b.n].d>=5);
@@ -255,17 +299,16 @@ function tidy(t){
  for(const n of out)if(n.p>=0)n.p=map[n.p];
  t.nodes=out;t.wounds=t.wounds.filter(w=>map[w.n]>=0);
  for(const o of[...t.buds,...t.wounds])o.n=map[o.n];
+ for(const b of t.buds)if(b.home!==undefined){b.home=map[b.home];if(b.home<0)delete b.home}
  t.cells.fill(-1);out.forEach((n,i)=>{t.cells[n.y*W+n.x]=i})}
 function grow(t){
  const P=t.P;t.cycle++;
  t.wounds=t.wounds.filter(w=>{if(t.cycle<w.at)return true;if(!t.nodes[w.n].dead)sprout(t,w);return false});
  const N=t.nodes,total=P.min+Math.floor(rnd(t)*(P.max-P.min+1)),leafN=Math.round(total*P.leaf);let made=0;
- // once everything has reached its length, a thin tree wakes a sleeping bud where there is room
- if(!t.buds.some(b=>b.live)&&!t.wounds.length){
-  const ws=[];N.forEach((n,i)=>{if(!n.dead&&n.k==='w'&&!n.bark)ws.push(i)});
-  if(ws.length<P.wood)for(let k=0;k<12;k++)if(wake(t,ws[Math.floor(rnd(t)*ws.length)]))break}
+ // once the trunk has finished, keep a couple of shoots going at all times
+ if(t.cycle%3===0&&!t.wounds.length){const live=t.buds.filter(b=>b.live);if(live.length<3&&!live.some(b=>b.ord===0))renew(t)}
  // the height limit left by a cut eases very slowly
- if(t.top>YT&&t.cycle%21===0)t.top--;
+ if(t.top>YT&&t.cycle%70===0)t.top--;
  // leaves left behind on bare wood drop, so foliage stays out at the tips
  const tip=new Set(t.buds.map(b=>b.n));
  for(let i=0,k=0;i<N.length&&k<3;i++){const n=N[i];if(!n.dead&&n.k==='l'&&!tip.has(n.p)&&t.cycle-n.b>[10,30,60,60][N[n.p].o]){kill(t,i);k++}}
@@ -295,7 +338,7 @@ function prune(t,x,y,m){
  return removed}
 // Trees saved before the new growth: keep every pixel, and let new shoots follow the new rules
 function adopt(o,P){
- const t={seed:o.seed,P,s:o.s,cycle:o.cycle,nodes:o.nodes,cells:o.cells,buds:[],wounds:[],cuts:[],last:0,H:26,top:YT,g:2};
+ const t={seed:o.seed,P,s:o.s,cycle:o.cycle,nodes:o.nodes,cells:o.cells,buds:[],wounds:[],cuts:[],last:0,H:26,top:YT,g:2,lw:o.cycle};
  // find the main trunk (always the heaviest child), so a hard cut regrows to a proper height
  const N=t.nodes,cnt=new Int32Array(N.length),top=new Int32Array(N.length).fill(-1);
  for(let i=N.length-1;i>0;i--){const n=N[i];if(n.dead||n.k!=='w')continue;cnt[i]++;cnt[n.p]+=cnt[i];if(!n.bark&&(top[n.p]<0||cnt[i]>cnt[top[n.p]]))top[n.p]=i}
@@ -303,13 +346,14 @@ function adopt(o,P){
  for(let i=0;i<o.buds.length;i++){const b=o.buds[i];addBud(t,b.n,b.dir,Math.min(3,Math.max(1,b.ord)),0);t.buds[i].live=false}
  for(const w of o.wounds)if(!t.nodes[w.n].dead)t.wounds.push({n:w.n,at:w.at,k:w.k,o:N[w.n].o,r:N[w.n].r});
  tidy(t);return t}
-function pack(t){tidy(t);const{seed,s,cycle,nodes,buds,wounds,H,top}=t;return{v:2,g:2,top,seed,s,cycle,H,nodes:nodes.map(n=>[n.x,n.y,n.p,n.k==='w'?1:0,n.b,n.d,n.th,n.bark?1:0,n.o,n.r]),buds,wounds}}
+function pack(t){tidy(t);const{seed,s,cycle,nodes,buds,wounds,H,top}=t;return{v:2,g:2,lw:t.lw,top,seed,s,cycle,H,nodes:nodes.map(n=>[n.x,n.y,n.p,n.k==='w'?1:0,n.b,n.d,n.th,n.bark?1:0,n.o,n.r]),buds,wounds}}
 function unpack(o,P){
- const t={seed:o.seed,P,s:o.s,cycle:o.cycle,H:o.H,top:o.top||YT,g:2,buds:o.buds,wounds:o.wounds,cuts:[],last:0,cells:new Array(W*W).fill(-1),
+ const t={seed:o.seed,P,s:o.s,cycle:o.cycle,H:o.H,top:o.top||YT,g:2,lw:o.lw===undefined?o.cycle:o.lw,buds:o.buds,wounds:o.wounds,cuts:[],last:0,cells:new Array(W*W).fill(-1),
   nodes:o.nodes.map(a=>({x:a[0],y:a[1],p:a[2],k:a[3]?'w':'l',b:a[4],d:a[5],th:a[6],bark:!!a[7],o:a[8],r:a[9],dead:false}))};
  t.nodes.forEach((n,i)=>{t.cells[n.y*W+n.x]=i});
  // trees saved with the taller growth: a trunk still growing stops at the new height
  if(!o.g)for(const b of t.buds)if(b.ord===0)b.left=Math.max(1,Math.min(b.left,26-(SOIL-Math.round(b.y))));
+ if(o.lw===undefined)t.top=Math.max(t.top,Math.min(SOIL-15,t.nodes.reduce((a,n)=>n.k==='w'&&n.y<a?n.y:a,SOIL)-1)); // older saves keep their height
  fall(t);return t}
 //ENDSIM
 // The first growth engine, kept only to reopen trees saved with it
@@ -650,7 +694,7 @@ function render(){
 function snap(){hist.push(structuredClone({...T,P:null}));if(hist.length>60)hist.shift()}
 function changed(){dirty=true;render()}
 function newTree(){T=mkTree(1+Math.floor(Math.random()*99999),P);hist=[];dirty=true;render();say('A new seed is planted. Tap Grow.')}
-$('grow').onclick=()=>{snap();for(let i=0;i<GROW;i++)grow(T);changed();say(T.buds.some(b=>b.live)||T.wounds.length?'Your tree grew.':'Fully grown. Cut a branch for new growth.')};
+$('grow').onclick=()=>{snap();for(let i=0;i<GROW;i++)grow(T);changed();say('Your tree grew.')};
 $('undo').onclick=()=>{const h=hist.pop();if(!h)return;T=h;T.P=P;changed();say('Undone.')};
 $('save').onclick=()=>{
  const ok=store.set(KEY,JSON.stringify(pack(T)));
